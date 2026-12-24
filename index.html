@@ -928,6 +928,16 @@ button,a{touch-action:manipulation}
       <button class="ft" data-f="holiday">Sărbători</button>
     </div>
     <div id="schw"><div class="ld"><div class="loader"></div></div></div>
+    <div style="text-align:center;margin-top:22px">
+      <p style="margin-bottom:10px;color:var(--tm)">Programează-te la preot</p>
+      <div style="display:flex;gap:8px;justify-content:center;flex-wrap:wrap">
+        <button type="button" class="btn bs" onclick="programare('Botez')">Botez</button>
+        <button type="button" class="btn bs" onclick="programare('Cununie')">Cununie</button>
+        <button type="button" class="btn bs" onclick="programare('Spovedanie')">Spovedanie</button>
+        <button type="button" class="btn bs" onclick="programare('Parastas')">Parastas</button>
+        <button type="button" class="btn bs" onclick="programare('Sfeștanie')">Sfeștanie</button>
+      </div>
+    </div>
   </div>
   <div class="wrap sb">
     <div class="stit">Noutăți</div>
@@ -1056,6 +1066,8 @@ button,a{touch-action:manipulation}
       <div class="an" onclick="sa('aud')">Audio</div>
       <div class="an" onclick="sa('custs')">Clienti</div>
       <div class="an" onclick="sa('res')">Rezervari</div>
+      <div class="an" onclick="sa('pom')">Pomelnice</div>
+      <div class="an" onclick="sa('prog')">Programări</div>
       <div class="an" onclick="sa('coup')">Cupoane</div>
       <div class="an" onclick="sa('tr')">Transport</div>
       <div class="an" onclick="sa('em')">Email</div>
@@ -1184,7 +1196,7 @@ button,a{touch-action:manipulation}
 </footer>
 <script type="module">
 import{initializeApp}from'https://www.gstatic.com/firebasejs/10.12.0/firebase-app.js';
-import{getFirestore,collection,doc,getDocs,getDoc,addDoc,updateDoc,deleteDoc,setDoc,query,where,orderBy,limit,increment,serverTimestamp,runTransaction}from'https://www.gstatic.com/firebasejs/10.12.0/firebase-firestore.js';
+import{getFirestore,collection,doc,getDocs,getDoc,addDoc,updateDoc,deleteDoc,setDoc,query,where,orderBy,limit,increment,serverTimestamp,runTransaction,writeBatch}from'https://www.gstatic.com/firebasejs/10.12.0/firebase-firestore.js';
 import{getAuth,sendEmailVerification,signInWithEmailAndPassword,createUserWithEmailAndPassword,signInWithPopup,GoogleAuthProvider,signOut,onAuthStateChanged,updateProfile}from'https://www.gstatic.com/firebasejs/10.12.0/firebase-auth.js';
 
 const FB={apiKey:"AIzaSyDjQEkuNvLHWwBJsGWmu1LxLcOoS75pFjQ",authDomain:"biserica-online-d3f0a.firebaseapp.com",projectId:"biserica-online-d3f0a",storageBucket:"biserica-online-d3f0a.firebasestorage.app",messagingSenderId:"582958004765",appId:"1:582958004765:web:60a31c374b9e298c1964f4"};
@@ -1303,7 +1315,13 @@ window.rgE=async function(){
   }catch(e){toast(e.message,'error');}
   window._inreg=false;
 };
-window.lgG=async function(){try{await signInWithPopup(auth,gpr);window.closeModal();toast('Autentificat!','success');}catch(e){toast(e.message,'error');}};
+window.lgG=async function(){try{await signInWithPopup(auth,gpr);window.closeModal();toast('Autentificat!','success');}catch(e){
+  var m={'auth/unauthorized-domain':'Domeniul '+location.hostname+' nu este autorizat în Firebase (Authentication → Settings → Authorized domains).',
+    'auth/operation-not-allowed':'Conectarea Google nu este activată în Firebase (Authentication → Sign-in method).',
+    'auth/popup-blocked':'Browserul a blocat fereastra Google. Permiteți ferestrele pop-up.',
+    'auth/popup-closed-by-user':'Fereastra Google a fost închisă.'};
+  toast(m[e.code]||'Conectare Google eșuată: '+(e.code||e.message)+'. Dacă sunteți în Facebook/WhatsApp, deschideți în Chrome sau Safari.','error');
+}};
 window.logout=async function(){await signOut(auth);toast('Deconectat.','info');window.go('home');};
 
 onAuthStateChanged(auth,async function(u){
@@ -1399,6 +1417,24 @@ async function ldUrg(){
   }catch(e){}
 }
 
+function ziSapt(z){
+  var n=String(z||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').trim().toLowerCase();
+  return ['duminica','luni','marti','miercuri','joi','vineri','sambata'].indexOf(n);
+}
+window.inCalendar=function(id){
+  var x=sched.find(function(y){return y.id===id;}),m=x&&String(x.time).match(/(\d{1,2})[:.](\d{2})/);
+  if(!m){toast('Slujba nu are o oră validă.','error');return;}
+  var d=new Date();d.setHours(+m[1],+m[2],0,0);
+  d.setDate(d.getDate()+((ziSapt(x.day)-d.getDay()+7)%7));
+  if(d<new Date())d.setDate(d.getDate()+7);
+  var f=function(t){var p=function(n){return String(n).padStart(2,'0');};return t.getFullYear()+p(t.getMonth()+1)+p(t.getDate())+'T'+p(t.getHours())+p(t.getMinutes())+'00';};
+  var q=function(t){return String(t||'').replace(/([\\,;])/g,'\\$1').replace(/\r?\n/g,'\\n');};
+  var ics=['BEGIN:VCALENDAR','VERSION:2.0','PRODID:-//Parohia Stornesti//RO','BEGIN:VEVENT','UID:'+id+'@parohia-stornesti','DTSTAMP:'+f(new Date()),'DTSTART:'+f(d),'DTEND:'+f(new Date(d.getTime()+2*36e5)),
+    (x.type||'').toLowerCase().includes('holiday')?'':'RRULE:FREQ=WEEKLY','SUMMARY:'+q(x.service),'LOCATION:'+q(x.location||'Biserica'),
+    'BEGIN:VALARM','ACTION:DISPLAY','DESCRIPTION:'+q(x.service),'TRIGGER:-PT1H','END:VALARM','END:VEVENT','END:VCALENDAR'].filter(Boolean).join('\r\n');
+  var a=document.createElement('a');a.href=URL.createObjectURL(new Blob([ics],{type:'text/calendar'}));a.download='slujba.ics';a.click();
+};
+
 async function ldSch(f){
   f=f||'all';
   var el=document.getElementById('schw');if(!el)return;
@@ -1413,8 +1449,8 @@ async function ldSch(f){
       return f==='weekly'?t.includes('weekly'):f==='sunday'?t.includes('sunday'):f==='holiday'?t.includes('holiday'):true;
     });
     if(!r.length){el.innerHTML='<p style="text-align:center;color:var(--tl);padding:18px">Niciun program.</p>';return;}
-    el.innerHTML='<table class="sch"><thead><tr><th>Zi</th><th>Slujba</th><th>Ora</th><th>Loc</th><th>Tip</th></tr></thead><tbody>'+
-      r.map(function(x){return '<tr><td>'+esc(x.day)+'</td><td><strong>'+esc(x.service)+'</strong></td><td>'+esc(x.time)+'</td><td>'+esc(x.location||'Biserica')+'</td><td><span class="badge bv">'+esc(x.type||'')+'</span></td></tr>';}).join('')+
+    el.innerHTML='<table class="sch"><thead><tr><th>Zi</th><th>Slujba</th><th>Ora</th><th>Loc</th><th>Tip</th><th>Memento</th></tr></thead><tbody>'+
+      r.map(function(x){return '<tr><td>'+esc(x.day)+'</td><td><strong>'+esc(x.service)+'</strong></td><td>'+esc(x.time)+'</td><td>'+esc(x.location||'Biserica')+'</td><td><span class="badge bv">'+esc(x.type||'')+'</span></td><td>'+(ziSapt(x.day)>=0?'<button class="btn bs bsm" onclick="inCalendar(\''+x.id+'\')" aria-label="Adaugă în calendar '+esc(x.service)+'">&#128197; Adaugă</button>':'')+'</td></tr>';}).join('')+
       '</tbody></table>';
   }catch(e){el.innerHTML='<p style="text-align:center;color:var(--r);padding:18px">Eroare.</p>';}
 }
@@ -1680,6 +1716,8 @@ window.showAnnM=async function(id){
   h+='<span class="badge '+(tipAfisat(a)==='urgent'?'br':'bv')+'" style="margin-bottom:7px;display:inline-block">'+esc(tipAfisat(a)||'')+(expirat(a)?' · încheiat':'')+'</span>';
   h+='<div class="cm" style="margin-bottom:11px">'+fd(a.createdAt)+'</div>';
   h+='<div style="font-size:.88rem;line-height:1.85;color:var(--td)">'+(a.content||'').replace(/\n/g,'<br>')+'</div>';
+  var link=location.origin+location.pathname+'?anunt='+encodeURIComponent(id);
+  h+='<a class="btn bp bsm" style="display:inline-block;margin-top:14px;background:#128c4a;text-decoration:none" target="_blank" rel="noopener" href="https://wa.me/?text='+encodeURIComponent((a.title||'Anunț')+' – Parohia Stornești\n'+link)+'">Distribuie pe WhatsApp</a>';
   window.showModal(a.title||'Anunț',h);
 };
 window.mAnnPrev=function(id){var c=document.getElementById('mc2-'+id);if(!c)return;var imgs=c.querySelectorAll('img');var cur=Array.from(imgs).findIndex(function(i){return i.classList.contains('on');});var next=(cur-1+imgs.length)%imgs.length;imgs.forEach(function(i){i.classList.remove('on');});imgs[next].classList.add('on');};
@@ -2177,9 +2215,16 @@ async function ldMyOrd(){
         '<div style="text-align:right"><span class="badge '+(o.status==='pending'?'bg':o.status==='delivered'?'bn':'bv')+'">'+esc(o.status||'pending')+'</span>'+
         '<div style="font-family:Cinzel,serif;font-weight:700;color:var(--v);margin-top:3px">'+fpv(o.total)+'</div></div></div>'+
         '<div style="margin-top:9px;font-size:.79rem;color:var(--tm)">'+(o.items||[]).map(function(i){return esc(i.name)+' x'+esc(i.qty);}).join(', ')+'</div>'+
+        (o.status!=='cancelled'?'<span id="pom-'+o.id+'"></span>':'')+
         (o.status==='pending'?'<button class="btn bd bsm" style="margin-top:9px" onclick="cOrd(\''+o.id+'\')">Anuleaza comanda</button>':'')+
         '</div>';
     }).join('');
+    for(var o of os){
+      var sp=document.getElementById('pom-'+o.id);if(!sp)continue;
+      (await pomelniceleDin(o.items)).forEach(function(it){
+        sp.insertAdjacentHTML('beforeend','<button class="btn bg2 bsm" style="margin:9px 8px 0 0" onclick="deschidePomelnic(\''+o.id+'\',\''+it.id+'\')">Numele pentru '+esc(it.name)+'</button>');
+      });
+    }
   }catch(e){el.innerHTML='<p style="text-align:center;padding:38px;color:var(--r)">Eroare: '+e.message+'</p>';}
 }
 // schimbă statusul; la anulare pune stocul înapoi (la reactivare îl scade)
@@ -2350,8 +2395,10 @@ window.placeOrd=async function(){
     await sndOrdEm(ref.id,od);
     cart=[];coup=null;saveCart();updC();
     window.go('ok');
+    var pom=await pomelniceleDin(od.items);
     var cnt=7;var cs=document.getElementById('rs');if(cs)cs.textContent=cnt;
     var tmr=setInterval(function(){cnt--;if(cs)cs.textContent=cnt;if(cnt<=0){clearInterval(tmr);window.go('acc');}},1000);window._okTmr=tmr;
+    if(pom.length){clearInterval(tmr);if(cs)cs.parentElement.style.display='none';deschidePomelnic(ref.id,pom[0].id);}else if(cs)cs.parentElement.style.display='';
   }catch(err){toast('Eroare la plasarea comenzii: '+err.message,'error');}
 };
 
@@ -2807,13 +2854,15 @@ window.seedSaints=async function(an){an=an||new Date().getFullYear();if(!CU||CU.
       {d:'2026-12-31',name:'Sf. Mc. Melanie Romana; Cuv. Gherasim',shortDesc:'Nobilă romancă renunțătoarea la lux și pustnicul cipriot.',fullDesc:'Sf. Melanie Romana (383-439) a renunțat la imensa avere și și-a eliberat sclavii, trăind viață monahală la Ierusalim. Cuv. Gherasim (†1579) a trăit ascetic pe insula Kefalonia.',verse:'Nu iubiți lumea, nici cele ce sunt în lume.',verseRef:'1 Ioan 2:15',fast:null}
     ];
     if(an!==2026)saints=genAn(saints,an);
-    var batch=[];
-    for(var s of saints){
-      var k=s.d;delete s.d;
-      batch.push(setDoc(doc(db,'saintDays',k),s,{merge:true}));
-      if(batch.length>=10){await Promise.all(batch);batch=[];}
+    var vechi=await zileDinAn(an),pool=await listaVersete(),k=0,wb=writeBatch(db),nr=0;
+    for(var z of saints){
+      var key=z.d,e=vechi[key]||{};delete z.d;
+      if(e.verse){z.verse=e.verse;z.verseRef=e.verseRef||'';}
+      else if(!z.verse&&pool.length){var v=pool[k++%pool.length];z.verse=v.t;z.verseRef=v.r;}
+      wb.set(doc(db,'saintDays',key),z,{merge:true});
+      if(++nr===400){await wb.commit();wb=writeBatch(db);nr=0;}
     }
-    if(batch.length)await Promise.all(batch);
+    if(nr)await wb.commit();
     toast('Calendar '+an+' populat cu succes!','success');
   }catch(e){console.warn('Saints seeding error:',e);toast('Eroare la calendar: '+e.message,'error');}
 };
@@ -2872,7 +2921,7 @@ window.sa=async function(sec){
   var m=document.getElementById('adm');
   m.innerHTML='<div class="ld"><div class="loader"></div></div>';
   await ldEJC();
-  var fns={dash:aDash,ords:aOrds,prods:aProds,stoc:aStoc,anns:aAnns,aud:aAud,custs:aCusts,res:aRes,coup:aCoup,tr:aTr,em:aEm,faqA:aFaq,sch:aSch,snt:aSnt,cats:aCats,vers:aVers,push:aPush};
+  var fns={dash:aDash,ords:aOrds,prods:aProds,stoc:aStoc,pom:aPom,prog:aProg,anns:aAnns,aud:aAud,custs:aCusts,res:aRes,coup:aCoup,tr:aTr,em:aEm,faqA:aFaq,sch:aSch,snt:aSnt,cats:aCats,vers:aVers,push:aPush};
   await verificaAcces();
   try{if(fns[sec])await fns[sec]();}
   catch(e){m.innerHTML='<p style="color:var(--r);padding:20px">'+esc(mesajEroare(e))+'</p>';}
@@ -3039,6 +3088,7 @@ async function aProds(){
     '<div class="ag2"><div class="fg"><label>Stoc *</label><input type="number" id="p-st" min="0" placeholder="50"></div><div class="fg"><label>Stoc minim alertă</label><input type="number" id="p-ms" min="0" placeholder="3"></div></div>'+'<div class="ag2"><div class="fg"><label>Badge</label><input type="text" id="p-bd" placeholder="Popular"></div></div>'+
     '<div class="fg"><label>Info transport</label><input type="text" id="p-tr" placeholder="La parohie sau curierat."></div>'+
     '<div class="fg"><label>Descriere scurta</label><input type="text" id="p-sd" placeholder="Max 150 caractere"></div>'+
+    '<div class="fg"><label><input type="checkbox" id="p-pom" style="width:auto;margin-right:8px">Este pomelnic (după comandă se cer numele)</label></div>'+
     '<div class="fg"><label>Descriere completa</label><textarea id="p-fd" placeholder="Descriere detaliata..."></textarea></div>'+
     '<div class="dz" onclick="document.getElementById(\'p-fi\').click()" ondragover="event.preventDefault();this.classList.add(\'drag\')" ondragleave="this.classList.remove(\'drag\')" ondrop="hDr(event,\'p\')"><p>Drag & drop imagini sau click (compresie auto 800px)</p></div>'+
     '<input type="file" id="p-fi" multiple accept="image/*" style="display:none" onchange="hFI(this,\'p\')">'+
@@ -3083,7 +3133,7 @@ window.svProd=async function(){if(!CU||CU.email!==ADMIN){toast('Acces interzis.'
   var newImgs=aImgs.filter(Boolean);
   var ei=document.getElementById('p-ei')?.value;
   // If editing and no new images uploaded, keep old images
-  var d={name:n,price:pr,oldPrice:parseFloat(document.getElementById('p-op')?.value)||null,stock:st,minStock:parseInt(document.getElementById('p-ms')?.value)||3,category:document.getElementById('p-c')?.value,badge:document.getElementById('p-bd')?.value.trim(),transport:document.getElementById('p-tr')?.value.trim(),shortDesc:document.getElementById('p-sd')?.value.trim(),fullDesc:document.getElementById('p-fd')?.value.trim()};
+  var d={pomelnic:!!document.getElementById('p-pom')?.checked,name:n,price:pr,oldPrice:parseFloat(document.getElementById('p-op')?.value)||null,stock:st,minStock:parseInt(document.getElementById('p-ms')?.value)||3,category:document.getElementById('p-c')?.value,badge:document.getElementById('p-bd')?.value.trim(),transport:document.getElementById('p-tr')?.value.trim(),shortDesc:document.getElementById('p-sd')?.value.trim(),fullDesc:document.getElementById('p-fd')?.value.trim()};
   if(newImgs.length)d.images=newImgs;
   try{
     if(ei){
@@ -3101,6 +3151,7 @@ window.svProd=async function(){if(!CU||CU.email!==ADMIN){toast('Acces interzis.'
 window.edProd=async function(id){
   var sn=await getDoc(doc(db,'products',id));if(!sn.exists())return;var p=sn.data();
   document.getElementById('p-ei').value=id;
+  document.getElementById('p-pom').checked=!!p.pomelnic;
   [['p-n',p.name],['p-pr',p.price],['p-op',p.oldPrice],['p-st',p.stock],['p-ms',p.minStock||3],['p-bd',p.badge],['p-tr',p.transport],['p-sd',p.shortDesc],['p-fd',p.fullDesc]].forEach(function(kv){var e=document.getElementById(kv[0]);if(e)e.value=kv[1]||'';});
   // Category select — add option if not present
   var sel=document.getElementById('p-c');
@@ -3790,6 +3841,119 @@ window.delAllSaints=async function(){
   }catch(e){toast('Eroare: '+e.message,'error');}
 };
 
+async function zileDinAn(an){
+  var sn=await getDocs(collection(db,'saintDays')),o={};
+  sn.docs.forEach(function(d){if(d.id.startsWith(an+'-'))o[d.id]=d.data();});
+  return o;
+}
+async function listaVersete(){
+  var sn=await getDocs(collection(db,'siteVerses'));
+  return sn.docs.map(function(d){var v=d.data();return{t:v.text||v.t||'',r:v.ref||v.r||''};}).filter(function(v){return v.t;});
+}
+window.importaVersete=async function(){if(!CU||CU.email!==ADMIN){toast('Acces interzis.','error');return;}
+  var linii=document.getElementById('vf-bulk').value.split('\n').map(function(l){return l.split('|').map(function(x){return x.trim();});}).filter(function(x){return x[0];});
+  if(!linii.length){toast('Lipiți cel puțin un verset.','error');return;}
+  if(linii.some(function(x){return!x[1];})){toast('Fiecare rând: verset | referință','error');return;}
+  var n=(await listaVersete()).length;
+  for(var x of linii)await addDoc(collection(db,'siteVerses'),{text:x[0],ref:x[1],order:n++});
+  toast('Adăugate '+linii.length+' versete.','success');aVers();
+};
+window.verseInCalendar=async function(){if(!CU||CU.email!==ADMIN){toast('Acces interzis.','error');return;}
+  var an=parseInt(document.getElementById('vf-an').value),pool=await listaVersete(),zile=await zileDinAn(an);
+  if(!pool.length){toast('Adăugați întâi versete.','error');return;}
+  var wb=writeBatch(db),nr=0,total=0,k=0;
+  for(var key of Object.keys(zile).sort()){
+    if(zile[key].verse)continue;
+    var v=pool[k++%pool.length];
+    wb.set(doc(db,'saintDays',key),{verse:v.t,verseRef:v.r},{merge:true});total++;
+    if(++nr===400){await wb.commit();wb=writeBatch(db);nr=0;}
+  }
+  if(nr)await wb.commit();
+  toast(total?'Versete puse la '+total+' zile.':'Nu există zile fără verset în '+an+'. Generați întâi calendarul.',total?'success':'info');
+};
+
+// ════ POMELNICE ȘI PROGRAMĂRI ════
+async function pomelniceleDin(items){
+  var out=[];
+  for(var it of items||[]){
+    try{var sn=await getDoc(doc(db,'products',it.id));if(sn.exists()&&sn.data().pomelnic)out.push(it);}catch(e){}
+  }
+  return out;
+}
+window.deschidePomelnic=async function(oid,pid){
+  var v={};
+  try{var sn=await getDoc(doc(db,'pomelnice',oid+'_'+pid));if(sn.exists())v=sn.data();}catch(e){}
+  window.showModal('Pomelnic',
+    '<p style="font-size:.82rem;margin-bottom:10px">Scrieți numele de botez, câte unul pe rând. Le puteți modifica din Contul meu → Comenzi.</p>'+
+    '<div class="fg"><label for="pm-v">Vii</label><textarea id="pm-v" maxlength="2000" style="min-height:110px">'+esc(v.vii||'')+'</textarea></div>'+
+    '<div class="fg"><label for="pm-a">Adormiți</label><textarea id="pm-a" maxlength="2000" style="min-height:110px">'+esc(v.adormiti||'')+'</textarea></div>'+
+    '<button class="btn bp" style="width:100%" onclick="salveazaPomelnic(\''+oid+'\',\''+pid+'\')">Trimite pomelnicul</button>');
+};
+window.salveazaPomelnic=async function(oid,pid){
+  var v=document.getElementById('pm-v').value.trim(),a=document.getElementById('pm-a').value.trim();
+  if(!v&&!a){toast('Scrieți cel puțin un nume.','error');return;}
+  try{
+    await setDoc(doc(db,'pomelnice',oid+'_'+pid),{userId:CU.uid,orderId:oid,productId:pid,vii:v,adormiti:a,updatedAt:serverTimestamp()});
+    window.closeModal();toast('Pomelnicul a fost trimis.','success');
+  }catch(e){toast('Eroare: '+e.message,'error');}
+};
+async function aPom(){
+  var m=document.getElementById('adm');
+  var r=await Promise.all([getDocs(collection(db,'pomelnice')),getDocs(collection(db,'orders'))]);
+  var ord={};r[1].docs.forEach(function(d){ord[d.id]=d.data();});
+  var l=r[0].docs.map(function(d){return d.data();}).filter(function(x){return ord[x.orderId]&&ord[x.orderId].status!=='cancelled';})
+    .sort(function(a,b){return(b.updatedAt?.toMillis?.()||0)-(a.updatedAt?.toMillis?.()||0);});
+  var nume=function(t){return esc(t||'—').replace(/\n/g,'<br>');};
+  window._pomHtml=l.filter(function(x){return ord[x.orderId].status!=='pending';}).map(function(x){return'<div style="break-inside:avoid;border-bottom:1px solid #999;padding:10px 0"><b>'+esc(ord[x.orderId].userName)+'</b><p><u>Vii</u><br>'+nume(x.vii)+'</p><p><u>Adormiți</u><br>'+nume(x.adormiti)+'</p></div>';}).join('');
+  m.innerHTML='<h2 style="font-family:Cinzel,serif;color:var(--v);margin-bottom:14px">Pomelnice</h2>'+
+    '<p style="font-size:.8rem;margin-bottom:12px">După ce primiți plata, schimbați statusul comenzii din „pending”. Se tipăresc doar cele confirmate.</p>'+
+    '<button class="btn bp" onclick="tiparestePom()">Tipărește cele confirmate</button>'+
+    (l.length?l.map(function(x){var o=ord[x.orderId];return'<div class="ac2" style="margin-top:12px"><strong>'+esc(o.userName)+'</strong> · #'+esc(x.orderId.substring(0,8).toUpperCase())+' · <span class="badge '+(o.status==='pending'?'br':'bn')+'">'+(o.status==='pending'?'neconfirmată':'confirmată')+'</span><p style="margin-top:8px"><b>Vii:</b><br>'+nume(x.vii)+'</p><p style="margin-top:8px"><b>Adormiți:</b><br>'+nume(x.adormiti)+'</p></div>';}).join(''):'<p style="margin-top:12px">Niciun pomelnic.</p>');
+}
+window.tiparestePom=function(){
+  if(!window._pomHtml){toast('Nu există pomelnice confirmate.','info');return;}
+  var w=window.open('','_blank');if(!w){toast('Permiteți ferestrele pop-up.','error');return;}
+  w.document.write('<!DOCTYPE html><meta charset="utf-8"><title>Pomelnice</title><body style="font-family:serif;font-size:15pt">'+window._pomHtml);
+  w.document.close();w.focus();w.print();
+};
+window.programare=function(tip){
+  if(!CU){window.openAuth();toast('Autentificați-vă pentru programare.','info');return;}
+  var min=new Date(Date.now()+864e5).toISOString().split('T')[0];
+  window.showModal('Programare – '+tip,
+    '<div class="fg"><label for="pg-n">Nume *</label><input id="pg-n" maxlength="100" value="'+esc(CU.displayName||'')+'"></div>'+
+    '<div class="fg"><label for="pg-t">Telefon *</label><input type="tel" id="pg-t" maxlength="20"></div>'+
+    '<div class="fg"><label for="pg-d">Data dorită *</label><input type="date" id="pg-d" min="'+min+'"></div>'+
+    '<div class="fg"><label for="pg-o">Ora dorită</label><input type="time" id="pg-o"></div>'+
+    '<div class="fg"><label for="pg-m">Mesaj</label><textarea id="pg-m" maxlength="1000"></textarea></div>'+
+    '<p style="font-size:.76rem;margin-bottom:9px">Programarea este valabilă după ce vă confirmă preotul.</p>'+
+    '<button class="btn bp" style="width:100%" onclick="trimiteProgramare(\''+jsq(tip)+'\')">Trimite cererea</button>');
+};
+window.trimiteProgramare=async function(tip){
+  var g=function(i){return document.getElementById(i).value.trim();};
+  if(!g('pg-n')||!g('pg-t')||!g('pg-d')){toast('Completați câmpurile obligatorii.','error');return;}
+  if(!window._checkRateLimit('programari',3))return;
+  try{
+    await addDoc(collection(db,'programari'),{userId:CU.uid,tip:tip,nume:g('pg-n'),telefon:g('pg-t'),data:g('pg-d'),ora:g('pg-o'),mesaj:g('pg-m'),status:'nou',createdAt:serverTimestamp()});
+    window.closeModal();toast('Cererea a fost trimisă.','success');
+  }catch(e){toast('Eroare: '+e.message,'error');}
+};
+async function aProg(){
+  var m=document.getElementById('adm');
+  var sn=await getDocs(collection(db,'programari'));
+  var l=sn.docs.map(function(d){return Object.assign({id:d.id},d.data());}).sort(function(a,b){return String(a.data+a.ora).localeCompare(String(b.data+b.ora));});
+  m.innerHTML='<h2 style="font-family:Cinzel,serif;color:var(--v);margin-bottom:22px">Programări</h2><div class="ac2" style="overflow-x:auto"><table class="at2" style="min-width:640px"><thead><tr><th>Data</th><th>Slujba</th><th>Nume</th><th>Telefon</th><th>Mesaj</th><th>Status</th><th></th></tr></thead><tbody>'+
+    l.map(function(x){return'<tr><td>'+esc(x.data)+' '+esc(x.ora)+'</td><td>'+esc(x.tip)+'</td><td>'+esc(x.nume)+'</td><td><a href="tel:'+esc(x.telefon)+'">'+esc(x.telefon)+'</a></td><td>'+esc(x.mesaj)+'</td><td><select aria-label="Status" onchange="stProg(\''+x.id+'\',this.value)">'+['nou','confirmat','refuzat'].map(function(s){return'<option'+(x.status===s?' selected':'')+'>'+s+'</option>';}).join('')+'</select></td><td><button class="btn bd bsm" onclick="delProg(\''+x.id+'\')">X</button></td></tr>';}).join('')+
+    '</tbody></table></div>';
+}
+window.stProg=async function(id,st){await updateDoc(doc(db,'programari',id),{status:st});toast('Status actualizat.','success');};
+window.delProg=async function(id){if(!confirm('Ștergeți programarea?'))return;await deleteDoc(doc(db,'programari',id));aProg();};
+// linkuri directe: ?p=ann sau ?anunt=ID
+setTimeout(function(){
+  var q=new URLSearchParams(location.search),pg=q.get('p'),an=q.get('anunt');
+  if(an){window.go('ann');window.showAnnM(an);}
+  else if(['ann','shop','audio','faq'].indexOf(pg)>=0)window.go(pg);
+},300);
+
 async function aVers(){
   var m=document.getElementById('adm');
   // Load from Firestore
@@ -3801,6 +3965,8 @@ async function aVers(){
     '<div class="ac2" style="background:rgba(201,168,76,.07);border:1.5px solid var(--g);margin-bottom:14px">'+
     '<p style="font-size:.8rem;color:var(--tm);margin-bottom:9px">Versetele de aici apar rotativ pe pagina acasă (banner sus + hero). Dacă nu există versete în Firestore, se folosesc cele predefinite din cod.</p>'+
     '<button class="btn bg2" onclick="window.seedVerses()">&#128196; Populează versete predefinite</button></div>'+
+    '<div class="ac2"><h3>Adaugă mai multe odată</h3><div class="fg"><textarea id="vf-bulk" aria-label="Versete, câte unul pe rând" placeholder="Un verset pe rând:  text | referință" style="min-height:120px"></textarea></div><button class="btn bp" onclick="importaVersete()">Importă</button></div>'+
+    '<div class="ac2"><h3>Pune versete în calendar</h3><p style="font-size:.8rem;margin-bottom:8px">Completează doar zilele fără verset, repetând lista pe rând.</p><input type="number" id="vf-an" aria-label="Anul" value="'+(new Date().getMonth()===11?new Date().getFullYear()+1:new Date().getFullYear())+'" style="width:100px;padding:8px;margin-right:8px"><button class="btn bg2" onclick="verseInCalendar()">Completează</button></div>'+
     '<div class="ac2"><h3 id="vf-title">Adaugă verset</h3><input type="hidden" id="vf-ei">'+
     '<div class="fg"><label>Verset *</label><input type="text" id="vf-t" placeholder="„Eu sunt Calea, Adevărul și Viața.""></div>'+
     '<div class="fg"><label>Referință biblică *</label><input type="text" id="vf-r" placeholder="Ioan 14:6"></div>'+
