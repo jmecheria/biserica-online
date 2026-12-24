@@ -838,6 +838,8 @@ input:focus-visible,select:focus-visible,textarea:focus-visible{outline:2px soli
 button,a{touch-action:manipulation}
 .logo .cr,#cbt.glw{animation:none}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important;scroll-behavior:auto!important}}
+.card.vechi{opacity:.6}
+.pc[data-pid],.acard{cursor:pointer}
 </style>
 </head>
 <body>
@@ -1183,7 +1185,7 @@ button,a{touch-action:manipulation}
 <script type="module">
 import{initializeApp}from'https://www.gstatic.com/firebasejs/10.12.0/firebase-app.js';
 import{getFirestore,collection,doc,getDocs,getDoc,addDoc,updateDoc,deleteDoc,setDoc,query,where,orderBy,limit,increment,serverTimestamp,runTransaction}from'https://www.gstatic.com/firebasejs/10.12.0/firebase-firestore.js';
-import{getAuth,signInWithEmailAndPassword,createUserWithEmailAndPassword,signInWithPopup,GoogleAuthProvider,signOut,onAuthStateChanged,updateProfile}from'https://www.gstatic.com/firebasejs/10.12.0/firebase-auth.js';
+import{getAuth,sendEmailVerification,signInWithEmailAndPassword,createUserWithEmailAndPassword,signInWithPopup,GoogleAuthProvider,signOut,onAuthStateChanged,updateProfile}from'https://www.gstatic.com/firebasejs/10.12.0/firebase-auth.js';
 
 const FB={apiKey:"AIzaSyDjQEkuNvLHWwBJsGWmu1LxLcOoS75pFjQ",authDomain:"biserica-online-d3f0a.firebaseapp.com",projectId:"biserica-online-d3f0a",storageBucket:"biserica-online-d3f0a.firebasestorage.app",messagingSenderId:"582958004765",appId:"1:582958004765:web:60a31c374b9e298c1964f4"};
 const ADMIN='irimia.teodor.17@gmail.com';
@@ -1255,6 +1257,7 @@ window.go=function(p){
 window.refreshAll=function(){prods=[];anns=[];auds=[];faqs=[];sched=[];toast('Date actualizate!','success');window.go(curPage);};
 window.toggleMM=function(){document.getElementById('mm').classList.toggle('open');};
 window.closeMM=function(){document.getElementById('mm').classList.remove('open');};
+function jsq(v){return esc(String(v??'').replace(/\\/g,'\\\\').replace(/'/g,"\\'").replace(/\r?\n/g,'\\n'));}
 window.showModal=function(t,h){document.getElementById('mt').textContent=t;document.getElementById('mb').innerHTML=h;document.getElementById('ov').classList.add('on');};
 window.closeModal=function(e){if(e&&e.target!==document.getElementById('ov'))return;document.getElementById('ov').classList.remove('on');var mdl=document.getElementById('mdl');if(mdl)mdl.style.maxWidth='';};
 document.addEventListener('keydown',function(e){if(e.key!=='Escape')return;window.closeModal();window.closeMM();});
@@ -1292,11 +1295,13 @@ window.rgE=async function(){
   if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(em)){toast('Email invalid','error');return;}
   if(ps.length<6){toast('Parola min 6 caractere','error');return;}
   try{
+    window._inreg=true;
     var cr=await createUserWithEmailAndPassword(auth,em,ps);
     await updateProfile(cr.user,{displayName:nm});
     await setDoc(doc(db,'users',cr.user.uid),{uid:cr.user.uid,email:em,name:nm,newsletter:nl,phone:'',address:'',city:'',county:'',createdAt:serverTimestamp()});
     window.closeModal();toast('Cont creat! Bun venit '+nm+'!','success');
   }catch(e){toast(e.message,'error');}
+  window._inreg=false;
 };
 window.lgG=async function(){try{await signInWithPopup(auth,gpr);window.closeModal();toast('Autentificat!','success');}catch(e){toast(e.message,'error');}};
 window.logout=async function(){await signOut(auth);toast('Deconectat.','info');window.go('home');};
@@ -1308,7 +1313,7 @@ onAuthStateChanged(auth,async function(u){
     ab.textContent='Cont: '+(u.displayName||u.email.split('@')[0]);
     ab.onclick=function(){window.go('acc');};
     adm.classList.toggle('hidden',u.email!==ADMIN);
-    try{var ur=doc(db,'users',u.uid),us=await getDoc(ur);if(!us.exists())await setDoc(ur,{uid:u.uid,email:u.email,name:u.displayName||'',phone:'',address:'',city:'',county:'',newsletter:false,createdAt:serverTimestamp()});}catch(e){}
+    try{var ur=doc(db,'users',u.uid),us=await getDoc(ur);if(!us.exists()&&!window._inreg)await setDoc(ur,{uid:u.uid,email:u.email,name:u.displayName||'',phone:'',address:'',city:'',county:'',newsletter:false,createdAt:serverTimestamp()});}catch(e){}
     var al=sessionStorage.getItem('al');
     if(al==='co'){sessionStorage.removeItem('al');window.go('co');}
     if(curPage==='acc')ldAcc();
@@ -1370,16 +1375,19 @@ var BANNER_VERSES=[
 
 async function ldHome(){ldUrg();ldSch();ldHL();ldSaint();}
 
+function termenAnunt(a){
+  if(a.until)return new Date(a.until+'T23:59:59');
+  var d=a.createdAt&&a.createdAt.toDate?a.createdAt.toDate():null;
+  return d?new Date(d.getTime()+7*864e5):null;
+}
+function expirat(a){var t=termenAnunt(a);return !!t&&t<new Date();}
+function tipAfisat(a){return expirat(a)&&a.type==='urgent'?'anunt':a.type;}
+
 async function ldUrg(){
   try{
     var sn=await getDocs(query(collection(db,'announcements'),where('type','==','urgent')));
     var el=document.getElementById('uw');if(!el)return;
-    var oneMonthAgo=new Date();oneMonthAgo.setMonth(oneMonthAgo.getMonth()-1);
-    var urgents=sn.docs.map(function(d){return Object.assign({id:d.id},d.data());}).filter(function(a){
-      if(!a.createdAt)return true;
-      var dt=a.createdAt.toDate?a.createdAt.toDate():new Date(a.createdAt);
-      return dt>=oneMonthAgo;
-    });
+    var urgents=sn.docs.map(function(d){return Object.assign({id:d.id},d.data());}).filter(function(a){return!expirat(a);});
     if(!urgents.length){el.innerHTML='';return;}
     el.innerHTML=urgents.map(function(a){
       return'<div class="urg-ban" style="cursor:pointer" onclick="showAnnM(\''+a.id+'\')">'+
@@ -1542,7 +1550,7 @@ async function ldSaint(){
         fastBadge='<div style="margin-top:10px;display:inline-flex;align-items:center;gap:6px;background:'+fi.bg+';border:1px solid '+fi.color+'44;border-radius:20px;padding:5px 14px;font-size:.73rem;font-family:Cinzel,serif;color:#fff">'+fi.icon+' '+fi.label+'</div>';
       }
       // Sinaxar modal button
-      var sinaxarBtn='<button onclick="showSinaxar(\''+esc(s.name||'')+'\',\''+esc(s.fullDesc||'')+'\',\''+esc(s.verse||'')+'\',\''+esc(s.verseRef||'')+'\')" style="margin-top:11px;background:rgba(255,255,255,.15);border:1px solid rgba(255,255,255,.35);color:#fff;padding:6px 14px;border-radius:20px;cursor:pointer;font-family:Cinzel,serif;font-size:.69rem;letter-spacing:.04em">📖 Sinaxar complet</button>';
+      var sinaxarBtn='<button onclick="showSinaxar(\''+jsq(s.name||'')+'\',\''+jsq(s.fullDesc||'')+'\',\''+jsq(s.verse||'')+'\',\''+jsq(s.verseRef||'')+'\')" style="margin-top:11px;background:rgba(255,255,255,.15);border:1px solid rgba(255,255,255,.35);color:#fff;padding:6px 14px;border-radius:20px;cursor:pointer;font-family:Cinzel,serif;font-size:.69rem;letter-spacing:.04em">📖 Sinaxar complet</button>';
       if(sw)sw.innerHTML='<div class="sc" onclick="openTodaySaint()" style="cursor:pointer">'+
         '<h3>'+crossHtml+'Sfântul Zilei</h3>'+
         '<p style="margin-bottom:5px"><strong style="font-size:1rem">'+esc(s.name||'')+'</strong></p>'+
@@ -1617,15 +1625,16 @@ async function ldAnns(f){
     }catch(e){}
     var it=f==='all'?anns:anns.filter(function(a){return(a.type||'').toLowerCase()===f;});
     if(!it.length){el.innerHTML='<p style="text-align:center;padding:38px;color:var(--tl)">Niciun anunt.</p>';return;}
+    it=it.slice().sort(function(a,b){return expirat(a)-expirat(b);});
     el.innerHTML=it.map(function(a){
       var imgs=a.images||[];
       var imgH=imgs.length>1?bCar(imgs,'an'+a.id)
         :imgs.length===1?'<img src="'+imgs[0]+'" loading="lazy" alt="" style="width:100%;height:190px;object-fit:cover;display:block;background:var(--cd)">'
         :'<div style="width:100%;height:190px;display:flex;align-items:center;justify-content:center;font-size:2.8rem;background:linear-gradient(135deg,var(--c),var(--cd));color:var(--v)">&#128226;</div>';
-      return'<div class="card'+(a.type==='urgent'?' uc':'')+'" onclick="showAnnM(\''+a.id+'\')">'+
+      return'<div class="card'+(tipAfisat(a)==='urgent'?' uc':'')+(expirat(a)?' vechi':'')+'" onclick="showAnnM(\''+a.id+'\')">'+
         imgH+
         '<div class="cb">'+
-          '<span class="badge '+(a.type==='urgent'?'br':'bv')+'" style="align-self:flex-start;margin-bottom:7px">'+esc(a.type||'Anunt')+'</span>'+
+          '<span class="badge '+(tipAfisat(a)==='urgent'?'br':'bv')+'" style="align-self:flex-start;margin-bottom:7px">'+esc(tipAfisat(a)||'Anunt')+(expirat(a)?' · încheiat':'')+'</span>'+
           '<h3 style="margin-bottom:7px">'+esc(a.title)+'</h3>'+
           '<p style="flex:1;font-size:.8rem">'+esc((a.content||'').substring(0,110))+((a.content||'').length>110?'...':'')+'</p>'+
           '<div class="cm" style="margin-top:10px">'+fd(a.createdAt)+'</div>'+
@@ -1668,7 +1677,7 @@ window.showAnnM=async function(id){
         '</div>';
     }
   }
-  h+='<span class="badge '+(a.type==='urgent'?'br':'bv')+'" style="margin-bottom:7px;display:inline-block">'+esc(a.type||'')+'</span>';
+  h+='<span class="badge '+(tipAfisat(a)==='urgent'?'br':'bv')+'" style="margin-bottom:7px;display:inline-block">'+esc(tipAfisat(a)||'')+(expirat(a)?' · încheiat':'')+'</span>';
   h+='<div class="cm" style="margin-bottom:11px">'+fd(a.createdAt)+'</div>';
   h+='<div style="font-size:.88rem;line-height:1.85;color:var(--td)">'+(a.content||'').replace(/\n/g,'<br>')+'</div>';
   window.showModal(a.title||'Anunț',h);
@@ -1689,11 +1698,12 @@ async function ldShop(){
   var el=document.getElementById('pg2');if(!el)return;
   el.innerHTML='<div class="ld"><div class="loader"></div></div>';
   try{
-    if(!prods.length){
+    if(!window._toateProd){
       try{var sn=await getDocs(query(collection(db,'products'),orderBy('soldCount','desc')));prods=sn.docs.map(function(d){return Object.assign({id:d.id},d.data());});}
       catch(e){var sn2=await getDocs(collection(db,'products'));prods=sn2.docs.map(function(d){return Object.assign({id:d.id},d.data());});}
     }
     if(!prods.length)await seedProds();
+    window._toateProd=true;
     await buildCC();rndrP();
   }catch(e){el.innerHTML='<p style="text-align:center;padding:38px;color:var(--r)">Eroare: '+e.message+'</p>';}
 }
@@ -1703,7 +1713,7 @@ async function buildCC(){
   var cats=[];
   try{var sn=await getDocs(query(collection(db,'categories'),where('type','==','products')));cats=sn.docs.map(function(d){return d.data().name;});}catch(e){}
   if(!cats.length)cats=[...new Set(prods.map(function(p){return p.category;}).filter(Boolean))];
-  el.innerHTML='<div class="chip on" onclick="setCat(\'all\',this)">Toate</div>'+cats.map(function(c){return'<div class="chip" onclick="setCat(\''+esc(c)+'\',this)">'+esc(c)+'</div>';}).join('');
+  el.innerHTML='<div class="chip on" onclick="setCat(\'all\',this)">Toate</div>'+cats.map(function(c){return'<div class="chip" onclick="setCat(\''+jsq(c)+'\',this)">'+esc(c)+'</div>';}).join('');
 }
 
 window.setCat=function(c,el){SF.cat=c;document.querySelectorAll('#cch .chip').forEach(function(x){x.classList.remove('on');});el.classList.add('on');rndrP();};
@@ -1734,10 +1744,10 @@ function rndrP(){
     var imgEl=p.images&&p.images[0]
       ?'<img class="pi" src="'+p.images[0]+'" loading="lazy" alt="" onclick="openPM(\''+p.id+'\')" style="width:100%;height:190px;object-fit:cover;display:block;cursor:pointer;background:var(--cd)">'
       :'<div class="pi" style="width:100%;height:190px;display:flex;align-items:center;justify-content:center;font-size:2.8rem;background:linear-gradient(135deg,var(--c),var(--cd));color:var(--v);cursor:pointer" onclick="openPM(\''+p.id+'\')">&#128367;&#65039;</div>';
-    return'<div class="pc">'+imgEl+
+    return'<div class="pc" data-pid="'+p.id+'">'+imgEl+
       '<div class="pb">'+
       (p.badge?'<span class="badge bg" style="margin-bottom:6px;display:inline-block">'+esc(p.badge)+'</span>':'<span style="display:block;margin-bottom:6px;height:20px"></span>')+
-      '<div style="display:flex;align-items:flex-start;justify-content:space-between;gap:4px;margin-bottom:2px">'+'<div class="pn" style="flex:1" onclick="openPM(\''+p.id+'\')">'+esc(p.name)+'</div>'+'<button class="wbtn" id="wb-'+p.id+'" onclick="event.stopPropagation();tgWish(\''+p.id+'\',\''+esc(p.name)+'\')" title="Adaugă la favorite">'+(isWish(p.id)?'❤️':'🤍')+'</button>'+'</div>'+
+      '<div style="display:flex;align-items:flex-start;justify-content:space-between;gap:4px;margin-bottom:2px">'+'<div class="pn" style="flex:1" onclick="openPM(\''+p.id+'\')">'+esc(p.name)+'</div>'+'<button class="wbtn" id="wb-'+p.id+'" onclick="event.stopPropagation();tgWish(\''+p.id+'\',\''+jsq(p.name)+'\')" title="Adaugă la favorite">'+(isWish(p.id)?'❤️':'🤍')+'</button>'+'</div>'+
       '<div class="stars" style="margin-bottom:5px">'+strs(p.rating)+'</div>'+
       '<p class="pd">'+esc((p.shortDesc||'').substring(0,90))+'</p>'+
       '<div class="prow"><span class="price">'+fpv(p.price)+'</span>'+(p.oldPrice?'<span class="po">'+fpv(p.oldPrice)+'</span>':'')+'</div>'+
@@ -1837,7 +1847,8 @@ window.goCo=function(){
 };
 
 window.openPM=async function(id){
-  var p=prods.find(function(x){return x.id===id;});if(!p)return;
+  var p=prods.find(function(x){return x.id===id;});
+  if(!p){var ps=await getDoc(doc(db,'products',id));if(!ps.exists())return;p=Object.assign({id:id},ps.data());prods.push(p);}
   var imgs=p.images||[],rh='';
   try{
     var rn=await getDocs(query(collection(db,'products',id,'reviews'),orderBy('createdAt','desc'),limit(5)));
@@ -1973,7 +1984,7 @@ async function ldAudio(){
     if(!auds.length){el.innerHTML='<p style="text-align:center;padding:38px;color:var(--tl)">Nicio inregistrare audio.</p>';return;}
     // Build category tabs
     var cats=['Toate',...new Set(auds.map(function(a){return a.category;}).filter(Boolean))];
-    var tabsH='<div class="ftabs" id="audt" style="margin-bottom:18px">'+cats.map(function(c,i){return'<button class="ft'+(i===0?' on':'')+'" onclick="filtAud(\''+esc(c)+'\',this)">'+esc(c)+'</button>';}).join('')+'</div>';
+    var tabsH='<div class="ftabs" id="audt" style="margin-bottom:18px">'+cats.map(function(c,i){return'<button class="ft'+(i===0?' on':'')+'" onclick="filtAud(\''+jsq(c)+'\',this)">'+esc(c)+'</button>';}).join('')+'</div>';
     el.innerHTML=tabsH+'<div id="aud-list"></div>';
     rndrAud('Toate');
     initAP();
@@ -2001,7 +2012,7 @@ function rndrAud(cat){
         '</p>'+
         (a.description?'<p style="font-size:.76rem;margin-top:4px;color:var(--tm)">'+esc(a.description)+'</p>':'')+
       '</div>'+
-      '<button class="btn bp bsm" id="btn-'+a.id+'" onclick="startYT(\''+a.id+'\',\''+esc(a.url||'')+'\',this,'+isYt+')" style="white-space:nowrap;flex-shrink:0">'+
+      '<button class="btn bp bsm" id="btn-'+a.id+'" onclick="startYT(\''+a.id+'\',\''+jsq(a.url||'')+'\',this,'+isYt+')" style="white-space:nowrap;flex-shrink:0">'+
         '&#9654; Apasă pentru redare'+
       '</button>'+
       '</div>'+
@@ -2011,6 +2022,13 @@ function rndrAud(cat){
   initAP();
 }
 
+document.addEventListener('click',function(e){
+  if(e.target.closest('button,a,input,select,textarea,audio,iframe,label,.qc,[onclick]'))return;
+  var pc=e.target.closest('.pc[data-pid]');
+  if(pc){window.openPM(pc.dataset.pid);return;}
+  var ac=e.target.closest('.acard');
+  if(ac&&!e.target.closest('[id^="apl-"]')){var b=ac.querySelector('[id^="btn-"]');if(b&&b.style.display!=='none')b.click();}
+});
 window.startYT=function(id,url,btn,isYt){
   var pl=document.getElementById('apl-'+id);if(!pl)return;
   pl.style.display='block';
@@ -2112,7 +2130,7 @@ async function ldFaq(){
       return'<div class="fqi"><div class="fqq" onclick="tgF(this)">'+
         '<span style="display:flex;align-items:center;gap:11px"><span style="color:var(--g);font-family:Cinzel,serif;font-size:.7rem">'+String(i+1).padStart(2,'0')+'</span>'+esc(f.q||f.question||'')+'</span>'+
         '<span class="arr">&#9660;</span></div>'+
-        '<div class="fqa"><p>'+(f.a||f.answer||'').replace(/\n/g,'<br>')+'</p></div></div>';
+        '<div class="fqa"><p>'+(f.a||f.answer||'').replace(/\n/g,'<br>')+'</p>'+(f.images||[]).map(function(img){return'<img src="'+img+'" alt="" loading="lazy" onclick="openLightbox(this.src)" style="max-width:100%;max-height:320px;border-radius:9px;margin:8px 8px 0 0;cursor:zoom-in">';}).join('')+'</div></div>';
     }).join('');
   }catch(e){
     el.innerHTML=DFAQ.map(function(f,i){
@@ -2827,6 +2845,22 @@ async function setupAR(){
   catch(e){_arT=setInterval(function(){window.refreshAll();},3600000);}
 }
 
+function mesajEroare(e){
+  return e&&e.code==='permission-denied'?'Firebase a refuzat accesul. Vezi avertismentul de sus.':'Eroare: '+(e&&e.message||e);
+}
+window.addEventListener('unhandledrejection',function(ev){toast(mesajEroare(ev.reason),'error');});
+async function verificaAcces(){
+  var m=document.getElementById('adm'),w=document.getElementById('adm-warn');
+  if(!w){w=document.createElement('div');w.id='adm-warn';m.parentNode.insertBefore(w,m);}
+  var motiv='';
+  try{await getDocs(query(collection(db,'users'),limit(1)));}catch(e){motiv=e.code||e.message;}
+  if(!motiv){w.innerHTML='';return;}
+  w.innerHTML='<div style="background:#fdecea;color:#7a1f14;border:1.5px solid #c0392b;border-radius:10px;padding:14px;margin:14px;font-size:.85rem;line-height:1.6"><strong>Firebase refuză accesul de admin</strong> ('+esc(motiv)+').<br>'+
+    (CU.emailVerified?'Emailul este verificat, deci regulile publicate în Firebase Console nu sunt cele din firestore.rules. Publicați-le.'
+    :'Emailul '+esc(CU.email)+' nu este verificat. Trimiteți emailul, apăsați linkul primit (verificați și Spam), apoi „Am confirmat”. Sau deconectați-vă și intrați cu Google.<br><button class="btn bp bsm" onclick="trimiteVerif()">Trimite email de verificare</button> <button class="btn bs bsm" onclick="amVerificat()">Am confirmat</button>')+'</div>';
+}
+window.trimiteVerif=async function(){try{await sendEmailVerification(CU);toast('Email trimis.','success');}catch(e){toast(mesajEroare(e),'error');}};
+window.amVerificat=async function(){await CU.reload();await CU.getIdToken(true);location.reload();};
 window.sa=async function(sec){
   if(!CU||CU.email!==ADMIN)return;
   window._aSec=sec;
@@ -2839,7 +2873,9 @@ window.sa=async function(sec){
   m.innerHTML='<div class="ld"><div class="loader"></div></div>';
   await ldEJC();
   var fns={dash:aDash,ords:aOrds,prods:aProds,stoc:aStoc,anns:aAnns,aud:aAud,custs:aCusts,res:aRes,coup:aCoup,tr:aTr,em:aEm,faqA:aFaq,sch:aSch,snt:aSnt,cats:aCats,vers:aVers,push:aPush};
-  if(fns[sec])await fns[sec]();
+  await verificaAcces();
+  try{if(fns[sec])await fns[sec]();}
+  catch(e){m.innerHTML='<p style="color:var(--r);padding:20px">'+esc(mesajEroare(e))+'</p>';}
 };
 
 async function aDash(){
@@ -2878,7 +2914,7 @@ async function aDash(){
       '</tbody></table></div></div>';
   }catch(e){document.getElementById('adm').innerHTML='<p style="color:var(--r)">Eroare: '+e.message+'</p>';}
 }
-window.svAR=async function(){var v=parseInt(document.getElementById('ars').value);await setDoc(doc(db,'settings','siteConfig'),{autoRefresh:v},{merge:true}).catch(function(){});setupAR();toast('Interval salvat.','success');};
+window.svAR=async function(){var v=parseInt(document.getElementById('ars').value);await setDoc(doc(db,'settings','siteConfig'),{autoRefresh:v},{merge:true});setupAR();toast('Interval salvat.','success');};
 
 async function aOrds(){
   var m=document.getElementById('adm');
@@ -2928,7 +2964,7 @@ window.updOS=async function(id,st){if(!CU||CU.email!==ADMIN){toast('Acces interz
     }catch(e){}
   }
 };
-window.delO=async function(id){if(!CU||CU.email!==ADMIN){toast('Acces interzis.','error');return;}if(!confirm('Ștergeți comanda #'+id.substring(0,8).toUpperCase()+'? IREVERSIBIL.'))return;await deleteDoc(doc(db,'orders',id)).catch(function(){});toast('Sters.','success');aOrds();};
+window.delO=async function(id){if(!CU||CU.email!==ADMIN){toast('Acces interzis.','error');return;}if(!confirm('Ștergeți comanda #'+id.substring(0,8).toUpperCase()+'? IREVERSIBIL.'))return;await deleteDoc(doc(db,'orders',id));toast('Sters.','success');aOrds();};
 window.showOD=function(id){
   var o=_aO.find(function(x){return x.id===id;});if(!o)return;
   window.showModal('Comanda #'+id.substring(0,8).toUpperCase(),
@@ -3024,7 +3060,7 @@ async function ldPT(){
       '<td>'+strs(p.rating)+'<br><span style="font-size:.65rem;color:var(--tl)">'+(p.rating?parseFloat(p.rating).toFixed(1):'—')+'</span></td>'+
       '<td style="display:flex;gap:4px;flex-wrap:wrap">'+
         '<button class="btn bs bsm" onclick="edProd(\''+p.id+'\')">Edit</button>'+
-        '<button class="btn bg2 bsm" onclick="resetProd(\''+p.id+'\',\''+esc(p.name)+'\')" title="Resetează vânzări și recenzii">&#8635; Reset</button>'+
+        '<button class="btn bg2 bsm" onclick="resetProd(\''+p.id+'\',\''+jsq(p.name)+'\')" title="Resetează vânzări și recenzii">&#8635; Reset</button>'+
         '<button class="btn bd bsm" onclick="delProd(\''+p.id+'\')">X</button>'+
       '</td>'+
     '</tr>';}).join('')+
@@ -3115,6 +3151,7 @@ async function aAnns(){
     '<div class="ag2"><div class="fg"><label>Titlu *</label><input type="text" id="an-t" placeholder="Titlul anuntului"></div>'+
     '<div class="fg"><label>Tip / Categorie</label><select id="an-tp">'+typeOpts+'</select></div></div>'+
     '<div class="fg"><label>Continut *</label><textarea id="an-c" placeholder="Continut anunt..."></textarea></div>'+
+    '<div class="fg"><label>Actual / urgent până la (gol = 7 zile de la publicare)</label><input type="date" id="an-u"></div>'+
     '<div class="dz" onclick="document.getElementById(\'an-fi\').click()" ondragover="event.preventDefault();this.classList.add(\'drag\')" ondragleave="this.classList.remove(\'drag\')" ondrop="hDr(event,\'an\')"><p>Drag & drop imagini sau click (compresie auto 800px)</p></div>'+
     '<input type="file" id="an-fi" multiple accept="image/*" style="display:none" onchange="hFI(this,\'an\')">'+
     '<div class="ipl" id="an-imgs"></div>'+
@@ -3145,12 +3182,12 @@ window.svAnn=async function(){if(!CU||CU.email!==ADMIN){toast('Acces interzis.',
   var ei=document.getElementById('an-ei')?.value;
   try{
     if(ei){
-      var upd={title:t,content:c,type:document.getElementById('an-tp')?.value};
+      var upd={title:t,content:c,type:document.getElementById('an-tp')?.value,until:document.getElementById('an-u').value||null};
       if(imgs.length)upd.images=imgs;
       await updateDoc(doc(db,'announcements',ei),upd);
       toast('Anunt actualizat!','success');
     }else{
-      await addDoc(collection(db,'announcements'),{title:t,content:c,type:document.getElementById('an-tp')?.value,images:imgs,createdAt:serverTimestamp()});
+      await addDoc(collection(db,'announcements'),{title:t,content:c,type:document.getElementById('an-tp')?.value,until:document.getElementById('an-u').value||null,images:imgs,createdAt:serverTimestamp()});
       await sndNL('Anunt nou: '+t,c);toast('Anunt adaugat!','success');
     }
     anns=[];rstAnn();ldAT();
@@ -3160,6 +3197,7 @@ window.rstAnn=function(){
   document.getElementById('an-ei').value='';
   document.getElementById('an-t').value='';
   document.getElementById('an-c').value='';
+  document.getElementById('an-u').value='';
   aImgs=[];var l=document.getElementById('an-imgs');if(l)l.innerHTML='';
   var h=document.getElementById('an-form-title');if(h)h.textContent='Adauga anunt';
 };
@@ -3169,6 +3207,7 @@ window.edAnn=async function(id){
   document.getElementById('an-ei').value=id;
   document.getElementById('an-t').value=a.title||'';
   document.getElementById('an-c').value=a.content||'';
+  document.getElementById('an-u').value=a.until||'';
   var sel=document.getElementById('an-tp');if(sel){sel.value=a.type||'anunt';if(!sel.value)sel.value='anunt';}
   aImgs=(a.images||[]).slice();
   var l=document.getElementById('an-imgs');
@@ -3251,7 +3290,7 @@ window.delAud=async function(id){if(!CU||CU.email!==ADMIN){toast('Acces interzis
 
 async function aCusts(){
   var m=document.getElementById('adm');
-  var sn=await getDocs(collection(db,'users')).catch(function(){return{docs:[]};});
+  var sn=await getDocs(collection(db,'users'));
   var us=sn.docs.map(function(d){return Object.assign({id:d.id},d.data());});
   m.innerHTML='<h2 style="font-family:Cinzel,serif;color:var(--v);margin-bottom:22px">Clienti</h2>'+
     '<div class="ac2" style="overflow-x:auto"><table class="at2" style="min-width:660px"><thead><tr><th>Nume</th><th>Email</th><th>Telefon</th><th>Newsletter</th><th>Inregistrat</th></tr></thead><tbody>'+
@@ -3261,7 +3300,7 @@ async function aCusts(){
 
 async function aRes(){
   var m=document.getElementById('adm');
-  var sn=await getDocs(collection(db,'reservations')).catch(function(){return{docs:[]};});
+  var sn=await getDocs(collection(db,'reservations'));
   _aRes=sn.docs.map(function(d){return Object.assign({id:d.id},d.data());});
   m.innerHTML='<h2 style="font-family:Cinzel,serif;color:var(--v);margin-bottom:22px">Rezervari</h2>'+
     '<div class="ftabs" style="margin-bottom:14px">'+['all','pending','confirmed','cancelled'].map(function(f){return'<button class="ft'+(f==='all'?' on':'')+'" onclick="fRes(\''+f+'\',this)">'+(f==='all'?'Toate':f)+'</button>';}).join('')+'</div>'+
@@ -3274,7 +3313,7 @@ function rndrRB(rs,f){
     '<td><button class="btn bd bsm" onclick="delRes2(\''+r.id+'\')">X</button></td></tr>';}).join('');
 }
 window.fRes=function(f,el){document.querySelectorAll('.ftabs .ft').forEach(function(x){x.classList.remove('on');});el.classList.add('on');var rb=document.getElementById('res-bd');if(rb)rb.innerHTML=rndrRB(_aRes,f);};
-window.updRS=async function(id,st){await updateDoc(doc(db,'reservations',id),{status:st}).catch(function(){});toast('Status actualizat.','success');};
+window.updRS=async function(id,st){await updateDoc(doc(db,'reservations',id),{status:st});toast('Status actualizat.','success');};
 window.delRes2=async function(id){if(!CU||CU.email!==ADMIN){toast('Acces interzis.','error');return;}if(!confirm('Ștergeți rezervarea? IREVERSIBIL.'))return;await deleteDoc(doc(db,'reservations',id));toast('Sters.','success');aRes();};
 
 async function aCoup(){
@@ -3389,7 +3428,7 @@ window.svEJ=async function(){
     templateNewsletter:document.getElementById('ej-tn')?.value.trim(),
     adminEmail:document.getElementById('ej-ae')?.value.trim()
   };
-  await setDoc(doc(db,'settings','emailjs'),c).catch(function(){});
+  await setDoc(doc(db,'settings','emailjs'),c);
   ejc=c;toast('Configurare salvată!','success');
 };
 window.tstEJ=async function(){
@@ -3427,6 +3466,9 @@ async function aFaq(){
     '<div class="ac2"><h3 id="fq-form-title">Adaugă întrebare</h3><input type="hidden" id="fq-ei">'+
     '<div class="fg"><label>Întrebare *</label><input type="text" id="fq-q" placeholder="Care sunt orele..."></div>'+
     '<div class="fg"><label>Răspuns *</label><textarea id="fq-a" placeholder="Răspunsul detaliat..."></textarea></div>'+
+    '<div class="dz" onclick="document.getElementById(\'fq-fi\').click()"><p>Adaugă poze (opțional)</p></div>'+
+    '<input type="file" id="fq-fi" multiple accept="image/*" style="display:none" onchange="hFI(this,\'fq\')">'+
+    '<div class="ipl" id="fq-imgs"></div>'+
     '<button class="btn bp" onclick="svFaq()">Salvează</button> <button class="btn bs" onclick="rstFaq()">Reset</button></div>'+
     '<div class="ac2" style="overflow-x:auto"><table class="at2"><thead><tr><th>#</th><th>Întrebare</th><th>Acțiuni</th></tr></thead><tbody>'+
     fs.map(function(f,i){
@@ -3434,14 +3476,19 @@ async function aFaq(){
         '<td>'+( i+1)+'</td>'+
         '<td style="max-width:340px">'+esc(f.question||f.q||'')+'</td>'+
         '<td style="display:flex;gap:5px">'+
-          '<button class="btn bs bsm" onclick="edFaq(\''+f.id+'\',\''+esc(f.question||f.q||'')+'\',\''+esc(f.answer||f.a||'')+'\')">Edit</button>'+
+          '<button class="btn bs bsm" onclick="edFaq(\''+f.id+'\')">Edit</button>'+
           '<button class="btn bd bsm" onclick="delFaq2(\''+f.id+'\')">X</button>'+
         '</td>'+
       '</tr>';
     }).join('')+
     '</tbody></table></div>';
+  aImgs=[];
 }
 
+function arataPozeFaq(){
+  document.getElementById('fq-imgs').innerHTML=aImgs.map(function(img,n){return img?'<div class="ip"><img src="'+img+'" alt=""><button class="rm" onclick="scoatePoza('+n+')">X</button></div>':'';}).join('');
+}
+window.scoatePoza=function(n){aImgs[n]=null;arataPozeFaq();};
 window.seedFAQ=async function(){
   var existing=await getDocs(collection(db,'faq')).catch(function(){return{docs:[]};});
   var existingQs=existing.docs.map(function(d){return(d.data().question||d.data().q||'').toLowerCase();});
@@ -3456,11 +3503,11 @@ window.svFaq=async function(){if(!CU||CU.email!==ADMIN){toast('Acces interzis.',
   if(!q||!a){toast('Completati intrebarea si raspunsul.','error');return;}
   var ei=document.getElementById('fq-ei')?.value;
   if(ei){
-    await updateDoc(doc(db,'faq',ei),{question:q,answer:a}).catch(function(e){toast('Eroare: '+e.message,'error');});
+    await updateDoc(doc(db,'faq',ei),{question:q,answer:a,images:aImgs.filter(Boolean)});
     toast('Întrebare actualizată!','success');
   }else{
     var sn=await getDocs(collection(db,'faq')).catch(function(){return{docs:[]};});
-    await addDoc(collection(db,'faq'),{question:q,answer:a,order:sn.docs.length,createdAt:serverTimestamp()});
+    await addDoc(collection(db,'faq'),{question:q,answer:a,images:aImgs.filter(Boolean),order:sn.docs.length,createdAt:serverTimestamp()});
     toast('Întrebare adăugată!','success');
   }
   faqs=[];rstFaq();aFaq();
@@ -3469,12 +3516,15 @@ window.rstFaq=function(){
   document.getElementById('fq-ei').value='';
   document.getElementById('fq-q').value='';
   document.getElementById('fq-a').value='';
+  aImgs=[];arataPozeFaq();
   var h=document.getElementById('fq-form-title');if(h)h.textContent='Adaugă întrebare';
 };
-window.edFaq=function(id,q,a){
+window.edFaq=async function(id){
+  var sn=await getDoc(doc(db,'faq',id));if(!sn.exists())return;var f=sn.data();
   document.getElementById('fq-ei').value=id;
-  document.getElementById('fq-q').value=q;
-  document.getElementById('fq-a').value=a;
+  document.getElementById('fq-q').value=f.question||f.q||'';
+  document.getElementById('fq-a').value=f.answer||f.a||'';
+  aImgs=(f.images||[]).slice();arataPozeFaq();
   var h=document.getElementById('fq-form-title');if(h)h.textContent='Editează întrebare';
   window.scrollTo({top:0,behavior:'smooth'});
 };
@@ -3504,7 +3554,7 @@ async function aSch(){
         '<td>'+esc(s.location||'-')+'</td>'+
         '<td><span class="badge bv">'+esc(s.type||'')+'</span></td>'+
         '<td style="display:flex;gap:5px">'+
-          '<button class="btn bs bsm" onclick="edSch(\''+s.id+'\',\''+esc(s.day)+'\',\''+esc(s.service)+'\',\''+esc(s.time)+'\',\''+esc(s.location||'Biserica')+'\',\''+esc(s.type||'weekly')+'\')">Edit</button>'+
+          '<button class="btn bs bsm" onclick="edSch(\''+s.id+'\',\''+jsq(s.day)+'\',\''+jsq(s.service)+'\',\''+jsq(s.time)+'\',\''+jsq(s.location||'Biserica')+'\',\''+jsq(s.type||'weekly')+'\')">Edit</button>'+
           '<button class="btn bd bsm" onclick="delSch(\''+s.id+'\')">X</button>'+
         '</td>'+
       '</tr>';
@@ -3703,7 +3753,7 @@ window.svSD=async function(k){
     cross:crossVal||null
   };
   if(!d.name){toast('Completați numele sfântului.','error');return;}
-  await setDoc(doc(db,'saintDays',k),d,{merge:true}).catch(function(e){toast('Eroare: '+e.message,'error');return;});
+  await setDoc(doc(db,'saintDays',k),d,{merge:true});
   toast('Sfântul zilei salvat!','success');
   window.closeModal();
   document.getElementById('mdl').style.maxWidth='';
@@ -3717,7 +3767,7 @@ window.svSD=async function(k){
 };
 window.delSD=async function(k){
   if(!confirm('Ștergeți sfântul din ziua '+k+'?\nAceasta elimină datele din Firestore.'))return;
-  await deleteDoc(doc(db,'saintDays',k)).catch(function(){});
+  await deleteDoc(doc(db,'saintDays',k));
   toast('Intrare ștearsă.','success');
   window.closeModal();
   document.getElementById('mdl').style.maxWidth='';
@@ -3765,7 +3815,7 @@ async function aVers(){
           '<td style="max-width:280px;font-family:Cormorant Garamond,serif;font-style:italic">'+esc(v.text||v.t||'')+'</td>'+
           '<td style="white-space:nowrap"><strong>'+esc(v.ref||v.r||'')+'</strong></td>'+
           '<td style="display:flex;gap:5px">'+
-            '<button class="btn bs bsm" onclick="edVers(\''+v.id+'\',\''+esc(v.text||v.t||'')+'\',\''+esc(v.ref||v.r||'')+'\')">Edit</button>'+
+            '<button class="btn bs bsm" onclick="edVers(\''+v.id+'\',\''+jsq(v.text||v.t||'')+'\',\''+jsq(v.ref||v.r||'')+'\')">Edit</button>'+
             '<button class="btn bd bsm" onclick="delVers(\''+v.id+'\')">X</button>'+
           '</td></tr>';
       }).join('')+'</tbody></table>'
@@ -3799,7 +3849,7 @@ window.svVers=async function(){
   if(!t||!r){toast('Completați versetul și referința.','error');return;}
   var ei=document.getElementById('vf-ei')?.value;
   if(ei){
-    await updateDoc(doc(db,'siteVerses',ei),{text:t,ref:r}).catch(function(){});
+    await updateDoc(doc(db,'siteVerses',ei),{text:t,ref:r});
     toast('Verset actualizat!','success');
   }else{
     var cnt=await getDocs(collection(db,'siteVerses')).catch(function(){return{docs:[]};});
@@ -4669,7 +4719,7 @@ window.showBarcode = function(pid, pname){
     '<div id="barcode-svg" style="margin:0 auto 12px"></div>'+
     '<div style="font-family:monospace;font-size:1rem;letter-spacing:.15em;color:var(--td);margin-bottom:12px">'+code+'</div>'+
     '<p style="font-size:.78rem;color:var(--tl);margin-bottom:14px">Cod EAN-13 generat din ID produs</p>'+
-    '<button class="btn bp" onclick="printBarcode(\''+code+'\',\''+esc(pname)+'\')">🖨️ Printează</button>'+
+    '<button class="btn bp" onclick="printBarcode(\''+code+'\',\''+jsq(pname)+'\')">🖨️ Printează</button>'+
     '</div>'
   );
   // Desenează barcode SVG simplu
