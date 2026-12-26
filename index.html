@@ -1562,7 +1562,7 @@ async function ldSaint(){
   var key=new Date().toISOString().split('T')[0];
   var sw=document.getElementById('saw'),vw=document.getElementById('vaw');
   function vFall(){var v=FV[new Date().getDay()];return'<div class="vc"><p>'+esc(v.t)+'</p><div class="vr">'+esc(v.r)+'</div></div>';}
-  var FAST_INFO={
+  var FAST_INFO={dairy:{bg:'rgba(255,255,255,.15)',color:'#ffffff',icon:'🧀',label:'Harți la ouă, lactate și pește'},
     'fish':  {label:'Dezlegare la pește',icon:'🐟',color:'#2196F3',bg:'rgba(33,150,243,.2)'},
     'strict':{label:'Post strict',icon:'⚫',color:'#9C27B0',bg:'rgba(156,39,176,.2)'},
     'none':  {label:'Dezlegare deplină 🗺️',icon:'🎉',color:'#27ae60',bg:'rgba(39,174,96,.2)'},
@@ -1589,7 +1589,7 @@ async function ldSaint(){
       var sinaxarBtn='<button onclick="showSinaxar(\''+jsq(s.name||'')+'\',\''+jsq(s.fullDesc||'')+'\',\''+jsq(s.verse||'')+'\',\''+jsq(s.verseRef||'')+'\')" style="margin-top:11px;background:rgba(255,255,255,.15);border:1px solid rgba(255,255,255,.35);color:#fff;padding:6px 14px;border-radius:20px;cursor:pointer;font-family:Cinzel,serif;font-size:.69rem;letter-spacing:.04em">📖 Sinaxar complet</button>';
       if(sw)sw.innerHTML='<div class="sc" onclick="openTodaySaint()" style="cursor:pointer">'+
         '<h3>'+crossHtml+'Sfântul Zilei</h3>'+
-        '<p style="margin-bottom:5px"><strong style="font-size:1rem">'+esc(s.name||'')+'</strong></p>'+
+        '<p style="margin-bottom:5px"><strong style="font-size:1rem">'+esc(s.name||'')+sufixPost(s.fast)+'</strong></p>'+
         '<p style="font-size:.81rem;color:rgba(255,255,255,.85);line-height:1.5">'+esc(s.shortDesc||'')+'</p>'+
         fastBadge+
         (s.fullDesc?'<div style="margin-top:10px;display:flex;gap:7px;flex-wrap:wrap">'+sinaxarBtn+'<button onclick="event.stopPropagation();go(\'saints\')" style="background:rgba(255,255,255,.12);border:1px solid rgba(255,255,255,.25);color:#fff;padding:6px 12px;border-radius:20px;cursor:pointer;font-family:Cinzel,serif;font-size:.67rem">&#128197; Calendar</button></div>':'<button onclick="event.stopPropagation();go(\'saints\')" style="margin-top:9px;background:rgba(255,255,255,.12);border:1px solid rgba(255,255,255,.25);color:#fff;padding:6px 12px;border-radius:20px;cursor:pointer;font-family:Cinzel,serif;font-size:.67rem">&#128197; Calendar Sfinți</button>')+
@@ -1916,7 +1916,7 @@ window.openPM=async function(id){
   var h=imgSection;
   h+='<div class="prow"><span class="price">'+fpv(p.price)+'</span>'+(p.oldPrice?'<span class="po">'+fpv(p.oldPrice)+'</span>':'')+'</div>';
   h+='<p style="font-size:.86rem;color:var(--tm);line-height:1.7;margin-bottom:11px">'+esc(p.fullDesc||p.shortDesc||'')+'</p>';
-  if(p.transport)h+='<p style="font-size:.76rem;color:var(--tl);margin-bottom:8px">Transport: '+esc(p.transport)+'</p>';
+  if(p.transport&&!p.noShip&&!p.pomelnic)h+='<p style="font-size:.76rem;color:var(--tl);margin-bottom:8px">Transport: '+esc(p.transport)+'</p>';
   h+='<p style="font-size:.76rem;font-weight:700;margin-bottom:11px;color:'+(ins?'var(--gr)':'var(--r)')+'">'+(ins?'In stoc: '+p.stock+' bucati':'Stoc epuizat')+'</p>';
   if(ins)h+='<div class="qc" style="margin-bottom:12px"><button onclick="pmQ(-1)">-</button><span id="pmq">1</span><button onclick="pmQ(1,'+p.stock+')">+</button></div>';
   h+='<div style="display:flex;gap:9px;flex-wrap:wrap;margin-bottom:18px">'+
@@ -2315,23 +2315,26 @@ async function ldCo(){
   var sn=await getDoc(doc(db,'users',CU.uid)).catch(function(){return null;});
   var ud=sn&&sn.exists()?sn.data():{};
   var tr=[];try{var ts=await getDocs(query(collection(db,'transport'),where('clientChoice','==',true)));tr=ts.docs.map(function(d){return Object.assign({id:d.id},d.data());});}catch(e){}
+  var ship=false;
+  for(var ci2 of cart){try{var ps=await getDoc(doc(db,'products',ci2.id));var pd=ps.data()||{};if(!pd.noShip&&!pd.pomelnic)ship=true;}catch(e){ship=true;}}
+  if(!ship)tr=[];
   var sub=cart.reduce(function(s,i){return s+i.price*i.qty;},0);
   var nd=ud.newsletter?sub*.05:0;
   var cd=coup?sub*(coup.discount/100):0;
-  window._co={sub:sub,nd:nd,cd:cd,tc:0,tot:sub-nd-cd,pay:'cod',trid:null};
+  window._co={sub:sub,nd:nd,cd:cd,tc:0,tot:sub-nd-cd,pay:'cod',trid:null,noShip:!ship};
   el.innerHTML='<div class="col"><div>'+
-    '<div class="ac2"><h3>Date livrare</h3>'+
+    '<div class="ac2"><h3>'+(ship?'Date livrare':'Datele dvs.')+'</h3>'+
     '<div class="fr"><div class="fg"><label>Nume *</label><input type="text" id="cn" value="'+esc(ud.name||CU.displayName||'')+'"><div class="fe">Nume invalid (min 3 litere)</div></div>'+
     '<div class="fg"><label>Telefon *</label><input type="tel" id="cph" value="'+esc(ud.phone||'')+'"><div class="fe">Telefon invalid</div></div></div>'+
     '<div class="fg"><label>Email *</label><input type="email" id="cem" value="'+esc(ud.email||CU.email||'')+'"><div class="fe">Email invalid</div></div>'+
-    '<div class="fr"><div class="fg"><label>Adresa *</label><input type="text" id="cad" value="'+esc(ud.address||'')+'"></div>'+
+    '<div class="fr" style="'+(ship?'':'display:none')+'"><div class="fg"><label>Adresa *</label><input type="text" id="cad" value="'+esc(ud.address||'')+'"></div>'+
     '<div class="fg"><label>Localitate *</label><input type="text" id="cct" value="'+esc(ud.city||'')+'"></div></div>'+
-    '<div class="fr"><div class="fg"><label>Judet</label><input type="text" id="cjd" value="'+esc(ud.county||'')+'"></div>'+
+    '<div class="fr" style="'+(ship?'':'display:none')+'"><div class="fg"><label>Judet</label><input type="text" id="cjd" value="'+esc(ud.county||'')+'"></div>'+
     '<div class="fg"><label>Cod postal</label><input type="text" id="cpp"></div></div>'+
     '<div class="fg"><label>Observatii</label><textarea id="cno" placeholder="Detalii suplimentare..."></textarea></div></div>'+
     (tr.length?'<div class="ac2"><h3>Transport</h3>'+tr.map(function(t){return'<div class="po2" id="tr-'+t.id+'" onclick="selTr(\''+t.id+'\','+(t.cost||0)+',this)"><h4>'+esc(t.name)+'</h4><p>'+esc(t.description||'')+' &mdash; <strong>'+(t.cost?fpv(t.cost):'Gratuit')+'</strong></p></div>';}).join('')+'</div>':'<div class="ac2"><p style="color:var(--tm);font-size:.83rem">Costul transportului va fi stabilit de parohie.</p></div>')+
     '<div class="ac2"><h3>Metoda de plata</h3>'+
-    '<div class="po2 on" id="py-cod" onclick="selPay(\'cod\',this)"><h4>&#128181; Ramburs la livrare</h4><p>Plata la primire.</p></div>'+
+    '<div class="po2 on" id="py-cod" onclick="selPay(\'cod\',this)"><h4>&#128181; '+(ship?'Ramburs la livrare':'Plată la parohie')+'</h4><p>'+(ship?'Plata la primire.':'Plătiți numerar la biserică.')+'</p></div>'+
     '<div class="po2" id="py-bnk" onclick="selPay(\'bank\',this)"><h4>&#127984; Transfer bancar</h4><p>IBAN: RO58BRDE240SV79376812400 (RON) | BRD-GSG | SWIFT BRDEROBU | Parohia Stornești</p></div></div>'+
     '<div class="ac2"><label class="chk"><input type="checkbox" id="cgd"><span>Accept <a href="#" onclick="go(\'gdpr\');return false" style="color:var(--v);font-weight:700">Politica GDPR</a> si <a href="#" onclick="go(\'terms\');return false" style="color:var(--v);font-weight:700">Termenii</a>. *</span></label>'+
     '<button class="btn bp" style="width:100%;margin-top:14px;padding:13px" onclick="placeOrd()">Plaseaza Comanda</button></div>'+
@@ -2342,7 +2345,7 @@ async function ldCo(){
     '<div style="display:flex;justify-content:space-between;font-size:.83rem;margin-bottom:4px"><span>Subtotal</span><span>'+fpv(sub)+'</span></div>'+
     (nd>0?'<div style="display:flex;justify-content:space-between;font-size:.83rem;margin-bottom:4px;color:var(--gr)"><span>Newsletter -5%</span><span>-'+fpv(nd)+'</span></div>':'')+
     (cd>0?'<div style="display:flex;justify-content:space-between;font-size:.83rem;margin-bottom:4px;color:var(--gr)"><span>Cupon -'+coup.discount+'%</span><span>-'+fpv(cd)+'</span></div>':'')+
-    '<div id="trl" style="display:flex;justify-content:space-between;font-size:.83rem;margin-bottom:4px"><span>Transport</span><span>-</span></div>'+
+    '<div id="trl" style="display:'+(ship?'flex':'none')+';justify-content:space-between;font-size:.83rem;margin-bottom:4px"><span>Transport</span><span>-</span></div>'+
     '<hr style="border:none;border-top:2px solid var(--v);margin:9px 0">'+
     '<div style="display:flex;justify-content:space-between;font-family:Cinzel,serif;font-weight:700;font-size:.98rem;color:var(--v)"><span>TOTAL</span><span id="ctot">'+fpv(sub-nd-cd)+'</span></div>'+
     '</div></div>';
@@ -2359,7 +2362,7 @@ window.placeOrd=async function(){
   if(!window._checkRateLimit('orders',3)){return;}
   if(!document.getElementById('cgd')?.checked){toast('Acceptati termenii GDPR pentru a continua.','error');return;}
   var n=san(document.getElementById('cn')?.value,100),ph=san(document.getElementById('cph')?.value,20),em=san(document.getElementById('cem')?.value,150),ad=san(document.getElementById('cad')?.value,200),ct=san(document.getElementById('cct')?.value,100);
-  if(!n||!ph||!em||!ad||!ct){toast('Completati toate campurile obligatorii.','error');return;}
+  if(!n||!ph||!em||(!window._co?.noShip&&(!ad||!ct))){toast('Completati toate campurile obligatorii.','error');return;}
   if(!isValidName(n)){toast('Nume invalid.','error');return;}
   if(!isValidPhone(ph)){toast('Telefon invalid (ex: 0740123456).','error');return;}
   if(!isValidEmail(em)){toast('Email invalid.','error');return;}
@@ -2454,14 +2457,22 @@ function pasti(y){ // Paști ortodox, valabil 1900-2099
 var MOBILE={'-70':'Duminica Vameșului și a Fariseului','-63':'Duminica Fiului Risipitor','-57':'Moșii de iarnă','-56':'Duminica Înfricoșătoarei Judecăți','-49':'Duminica Izgonirii lui Adam din Rai','-48':'Începutul Postului Mare','-42':'Duminica Ortodoxiei','-35':'Duminica Sf. Grigorie Palama','-28':'Duminica Sfintei Cruci','-21':'Duminica Sf. Ioan Scărarul','-14':'Duminica Sf. Maria Egipteanca','-8':'Sâmbăta lui Lazăr','-7':'Floriile – Intrarea Domnului în Ierusalim','-2':'Vinerea Mare','-1':'Sâmbăta Mare','0':'Sfintele Paști – Învierea Domnului','1':'A doua zi de Paști','2':'A treia zi de Paști','5':'Izvorul Tămăduirii','7':'Duminica Tomei','14':'Duminica Mironosițelor','21':'Duminica Slăbănogului','28':'Duminica Samarinencei','35':'Duminica Orbului','39':'Înălțarea Domnului','42':'Duminica Sfinților Părinți','48':'Moșii de vară','49':'Rusaliile – Pogorârea Sfântului Duh','50':'Sfânta Treime','56':'Duminica Tuturor Sfinților'};
 // zile în care datele din 2026 conțin sărbători mobile
 var FIXE={'02-29':'Sf. Cuv. Ioan Casian Romanul','03-30':'Cuv. Ioan Scărarul; Sf. Mc. Regul','04-05':'Sf. Mc. Claudiu, Diodor și cei împreună cu ei','04-11':'Sf. Sfințit Mc. Antipa; Sf. Ier. Calinic de la Cernica','04-12':'Sf. Ier. Vasile Mărturisitorul, episcopul Pariei','04-18':'Sf. Mc. Vasile din Mangazia','04-19':'Sf. Cuv. Ioan de la Lavra Veche; Sf. Sfințit Mc. Pafnutie','05-21':'Sf. Împărați Constantin și Elena','05-31':'Sf. Mc. Ermie și Filosof','06-01':'Sf. Mc. Iustin Martirul și Filosoful'};
+function sufixPost(f){return f==='none'?' (Harți)':f==='dairy'?' (Dezlegare la ouă, lactate și pește)':f==='full'?' (Post negru)':f==='fish'?' (Post – dezlegare la pește)':f==='wine_oil'?' (Post – dezlegare la ulei și vin)':f==='strict'?' (Post)':'';}
 function postZi(md,dow,off){
   var mie=dow===3||dow===5,wk=dow===0||dow===6;
-  if(md>='12-25'||md<='01-04')return 'none';
-  if(off===0||(off>=1&&off<=6)||(off>=50&&off<=55)||(off>=-69&&off<=-64))return 'none';
-  if(md==='01-05'||md==='08-29'||md==='09-14'||md==='12-24')return 'strict';
+  var h=mie?'none':null;
+  // 2027: Postul Sf. Apostoli începe pe 22 iunie
+  if(md>='06-22'&&md<='06-28'&&off===51+(+md.slice(3)-22))return (dow===1||mie)&&md!=='06-24'?'strict':'fish';
+  if(md>='12-25'||md<='01-04')return h;
+  if(off===0||(off>=1&&off<=6)||(off>=50&&off<=55)||(off>=-69&&off<=-64))return h;
+  if(off>=7&&off<=48)return mie?'fish':null;
+  if(md==='08-29'||md==='09-14')return 'wine_oil';
+  if(mie&&['02-02','06-29','08-15','09-08','11-21'].indexOf(md)>=0)return 'fish';
+  if(md==='01-06'||md==='01-07')return h;
+  if(md==='01-05'||md==='12-24')return 'strict';
   if(off===-7||md==='03-25'||md==='08-06')return 'fish';
   if(off>=-48&&off<0)return wk&&off!==-1?'wine_oil':'strict';
-  if(off>=-55&&off<=-49)return null;
+  if(off>=-55&&off<=-49)return mie?'dairy':null;
   if(md>='08-01'&&md<='08-14')return wk?'wine_oil':'strict';
   var apost=off>=57&&md<='06-28',craciun=md>='11-14'&&md<='12-23';
   if(apost||craciun){
@@ -2469,6 +2480,7 @@ function postZi(md,dow,off){
     if(wk)return craciun&&md>='12-20'?'wine_oil':'fish';
     return dow===1||mie?'strict':'wine_oil';
   }
+  if(mie&&['01-17','01-20','01-25','01-27','01-30','02-10'].indexOf(md)>=0)return 'wine_oil';
   return mie?'strict':null;
 }
 function genAn(baza,an){
@@ -3089,6 +3101,7 @@ async function aProds(){
     '<div class="fg"><label>Info transport</label><input type="text" id="p-tr" placeholder="La parohie sau curierat."></div>'+
     '<div class="fg"><label>Descriere scurta</label><input type="text" id="p-sd" placeholder="Max 150 caractere"></div>'+
     '<div class="fg"><label><input type="checkbox" id="p-pom" style="width:auto;margin-right:8px">Este pomelnic (după comandă se cer numele)</label></div>'+
+    '<div class="fg"><label><input type="checkbox" id="p-nt" style="width:auto;margin-right:8px">Nu necesită transport</label></div>'+
     '<div class="fg"><label>Descriere completa</label><textarea id="p-fd" placeholder="Descriere detaliata..."></textarea></div>'+
     '<div class="dz" onclick="document.getElementById(\'p-fi\').click()" ondragover="event.preventDefault();this.classList.add(\'drag\')" ondragleave="this.classList.remove(\'drag\')" ondrop="hDr(event,\'p\')"><p>Drag & drop imagini sau click (compresie auto 800px)</p></div>'+
     '<input type="file" id="p-fi" multiple accept="image/*" style="display:none" onchange="hFI(this,\'p\')">'+
@@ -3133,7 +3146,7 @@ window.svProd=async function(){if(!CU||CU.email!==ADMIN){toast('Acces interzis.'
   var newImgs=aImgs.filter(Boolean);
   var ei=document.getElementById('p-ei')?.value;
   // If editing and no new images uploaded, keep old images
-  var d={pomelnic:!!document.getElementById('p-pom')?.checked,name:n,price:pr,oldPrice:parseFloat(document.getElementById('p-op')?.value)||null,stock:st,minStock:parseInt(document.getElementById('p-ms')?.value)||3,category:document.getElementById('p-c')?.value,badge:document.getElementById('p-bd')?.value.trim(),transport:document.getElementById('p-tr')?.value.trim(),shortDesc:document.getElementById('p-sd')?.value.trim(),fullDesc:document.getElementById('p-fd')?.value.trim()};
+  var d={noShip:!!document.getElementById('p-nt')?.checked,pomelnic:!!document.getElementById('p-pom')?.checked,name:n,price:pr,oldPrice:parseFloat(document.getElementById('p-op')?.value)||null,stock:st,minStock:parseInt(document.getElementById('p-ms')?.value)||3,category:document.getElementById('p-c')?.value,badge:document.getElementById('p-bd')?.value.trim(),transport:document.getElementById('p-tr')?.value.trim(),shortDesc:document.getElementById('p-sd')?.value.trim(),fullDesc:document.getElementById('p-fd')?.value.trim()};
   if(newImgs.length)d.images=newImgs;
   try{
     if(ei){
@@ -3152,6 +3165,7 @@ window.edProd=async function(id){
   var sn=await getDoc(doc(db,'products',id));if(!sn.exists())return;var p=sn.data();
   document.getElementById('p-ei').value=id;
   document.getElementById('p-pom').checked=!!p.pomelnic;
+  document.getElementById('p-nt').checked=!!p.noShip;
   [['p-n',p.name],['p-pr',p.price],['p-op',p.oldPrice],['p-st',p.stock],['p-ms',p.minStock||3],['p-bd',p.badge],['p-tr',p.transport],['p-sd',p.shortDesc],['p-fd',p.fullDesc]].forEach(function(kv){var e=document.getElementById(kv[0]);if(e)e.value=kv[1]||'';});
   // Category select — add option if not present
   var sel=document.getElementById('p-c');
@@ -3371,6 +3385,7 @@ async function aCoup(){
   var m=document.getElementById('adm');
   var sn=await getDocs(collection(db,'coupons')).catch(function(){return{docs:[]};});
   var cs=sn.docs.map(function(d){return Object.assign({id:d.id},d.data());});
+  window._cpL=cs;window._cpId=null;
   m.innerHTML='<h2 style="font-family:Cinzel,serif;color:var(--v);margin-bottom:22px">Cupoane</h2>'+
     '<div class="ac2"><h3>Adauga cupon</h3>'+
     '<div class="ag2"><div class="fg"><label>Cod *</label><input type="text" id="cp-c" placeholder="PASTE10" oninput="this.value=this.value.toUpperCase()"></div><div class="fg"><label>Reducere % *</label><input type="number" id="cp-d" placeholder="10" min="1" max="100"></div></div>'+
@@ -3382,7 +3397,7 @@ async function aCoup(){
       var exp=ex&&ex<now,exh=c.maxUses&&(c.usedCount||0)>=c.maxUses,st=exp?'Expirat':exh?'Epuizat':'Activ';
       return'<tr><td><strong>'+esc(c.code)+'</strong></td><td>'+c.discount+'%</td><td>'+(ex?ex.toLocaleDateString('ro-RO'):'-')+'</td><td>'+(c.usedCount||0)+(c.maxUses?'/'+c.maxUses:'')+'</td>'+
         '<td><span class="badge '+(st==='Activ'?'bn':st==='Expirat'?'br':'bg')+'">'+st+'</span></td>'+
-        '<td><button class="btn bd bsm" onclick="delCoup2(\''+c.id+'\')">X</button></td></tr>';
+        '<td><button class="btn bs bsm" onclick="edCoup(\''+c.id+'\')">Edit</button> <button class="btn bd bsm" onclick="delCoup2(\''+c.id+'\')">X</button></td></tr>';
     }).join('')+
     '</tbody></table></div>';
 }
@@ -3390,15 +3405,20 @@ window.svCoup=async function(){if(!CU||CU.email!==ADMIN){toast('Acces interzis.'
   var c=document.getElementById('cp-c')?.value.trim().toUpperCase(),d=parseInt(document.getElementById('cp-d')?.value);
   if(!c||!d){toast('Completati codul si procentul.','error');return;}
   var ex=document.getElementById('cp-e')?.value,mx=parseInt(document.getElementById('cp-m')?.value)||null;
-  await addDoc(collection(db,'coupons'),{code:c,discount:d,expiresAt:ex?new Date(ex):null,maxUses:mx,usedCount:0});
-  toast('Cupon adaugat!','success');aCoup();
+  var dt={code:c,discount:d,expiresAt:ex?new Date(ex):null,maxUses:mx};
+  if(window._cpId)await updateDoc(doc(db,'coupons',window._cpId),dt);else await addDoc(collection(db,'coupons'),Object.assign({usedCount:0},dt));
+  toast('Cupon salvat!','success');aCoup();
 };
+window.edCoup=function(id){var c=window._cpL.find(function(x){return x.id===id;});window._cpId=id;
+  [['cp-c',c.code],['cp-d',c.discount],['cp-m',c.maxUses],['cp-e',c.expiresAt?.toDate?c.expiresAt.toDate().toISOString().slice(0,10):'']].forEach(function(a){document.getElementById(a[0]).value=a[1]??'';});
+  document.getElementById('cp-c').focus();};
 window.delCoup2=async function(id){if(!CU||CU.email!==ADMIN){toast('Acces interzis.','error');return;}if(!confirm('Ștergeți cuponul? Clienții cu codul salvat nu îl vor mai putea folosi. IREVERSIBIL.'))return;await deleteDoc(doc(db,'coupons',id));toast('Sters.','success');aCoup();};
 
 async function aTr(){
   var m=document.getElementById('adm');
   var sn=await getDocs(collection(db,'transport')).catch(function(){return{docs:[]};});
   var ts=sn.docs.map(function(d){return Object.assign({id:d.id},d.data());});
+  window._trL=ts;window._trId=null;
   m.innerHTML='<h2 style="font-family:Cinzel,serif;color:var(--v);margin-bottom:22px">Transport</h2>'+
     '<div class="ac2"><h3>Adauga optiune</h3>'+
     '<div class="ag2"><div class="fg"><label>Denumire *</label><input type="text" id="tr-n" placeholder="Curierat rapid"></div><div class="fg"><label>Tip</label><input type="text" id="tr-t" placeholder="courier"></div></div>'+
@@ -3406,14 +3426,18 @@ async function aTr(){
     '<label class="chk" style="margin-bottom:11px"><input type="checkbox" id="tr-ch" checked><span>Clientul poate alege aceasta optiune</span></label>'+
     '<button class="btn bp" onclick="svTr()">Salveaza</button></div>'+
     '<div class="ac2" style="overflow-x:auto"><table class="at2"><thead><tr><th>Denumire</th><th>Tip</th><th>Cost</th><th>Descriere</th><th>Client alege</th><th>Actiuni</th></tr></thead><tbody>'+
-    ts.map(function(t){return'<tr><td>'+esc(t.name)+'</td><td>'+esc(t.type||'-')+'</td><td>'+fpv(t.cost||0)+'</td><td>'+esc(t.description||'-')+'</td><td>'+(t.clientChoice?'Da':'Nu')+'</td><td><button class="btn bd bsm" onclick="delTr2(\''+t.id+'\')">X</button></td></tr>';}).join('')+
+    ts.map(function(t){return'<tr><td>'+esc(t.name)+'</td><td>'+esc(t.type||'-')+'</td><td>'+fpv(t.cost||0)+'</td><td>'+esc(t.description||'-')+'</td><td>'+(t.clientChoice?'Da':'Nu')+'</td><td><button class="btn bs bsm" onclick="edTr(\''+t.id+'\')">Edit</button> <button class="btn bd bsm" onclick="delTr2(\''+t.id+'\')">X</button></td></tr>';}).join('')+
     '</tbody></table></div>';
 }
 window.svTr=async function(){if(!CU||CU.email!==ADMIN){toast('Acces interzis.','error');return;}
   var n=document.getElementById('tr-n')?.value.trim();if(!n){toast('Completati denumirea.','error');return;}
-  await addDoc(collection(db,'transport'),{name:n,type:document.getElementById('tr-t')?.value.trim(),cost:parseFloat(document.getElementById('tr-c')?.value)||0,description:document.getElementById('tr-d')?.value.trim(),clientChoice:document.getElementById('tr-ch')?.checked});
-  toast('Transport adaugat!','success');aTr();
+  var d={name:n,type:document.getElementById('tr-t')?.value.trim(),cost:parseFloat(document.getElementById('tr-c')?.value)||0,description:document.getElementById('tr-d')?.value.trim(),clientChoice:document.getElementById('tr-ch')?.checked};
+  if(window._trId)await updateDoc(doc(db,'transport',window._trId),d);else await addDoc(collection(db,'transport'),d);
+  toast('Transport salvat!','success');aTr();
 };
+window.edTr=function(id){var t=window._trL.find(function(x){return x.id===id;});window._trId=id;
+  [['tr-n',t.name],['tr-t',t.type],['tr-c',t.cost],['tr-d',t.description]].forEach(function(a){document.getElementById(a[0]).value=a[1]??'';});
+  document.getElementById('tr-ch').checked=!!t.clientChoice;document.getElementById('tr-n').focus();};
 window.delTr2=async function(id){if(!CU||CU.email!==ADMIN){toast('Acces interzis.','error');return;}if(!confirm('Ștergeți opțiunea de transport? IREVERSIBIL.'))return;await deleteDoc(doc(db,'transport',id));toast('Sters.','success');aTr();};
 
 async function aEm(){
@@ -3753,6 +3777,7 @@ window.openSD=async function(k){
   var FAST_OPTS=[
     {v:'',label:'— Zi normală (fără indicație)'},
     {v:'none',label:'🎉 Dezlegare deplină'},
+    {v:'dairy',label:'🧀 Dezlegare la ouă, lactate și pește'},
     {v:'fish',label:'🐟 Dezlegare la pește'},
     {v:'wine_oil',label:'🍷 Dezlegare la vin și untdelemn'},
     {v:'strict',label:'⚫ Post strict (fără ulei)'},
@@ -3883,18 +3908,25 @@ async function pomelniceleDin(items){
 window.deschidePomelnic=async function(oid,pid){
   var v={};
   try{var sn=await getDoc(doc(db,'pomelnice',oid+'_'+pid));if(sn.exists())v=sn.data();}catch(e){}
+  function bloc(k,t,val,on){return'<label class="chk" style="margin-bottom:6px"><input type="checkbox" id="pm-c'+k+'"'+(on?' checked':'')+' onchange="document.getElementById(\'pm-'+k+'\').style.display=this.checked?\'block\':\'none\'"><span><b>'+t+'</b></span></label><div class="fg"><textarea id="pm-'+k+'" aria-label="'+t+'" maxlength="2000" style="min-height:110px;display:'+(on?'block':'none')+'">'+esc(val||'')+'</textarea></div>';}
   window.showModal('Pomelnic',
-    '<p style="font-size:.82rem;margin-bottom:10px">Scrieți numele de botez, câte unul pe rând. Le puteți modifica din Contul meu → Comenzi.</p>'+
-    '<div class="fg"><label for="pm-v">Vii</label><textarea id="pm-v" maxlength="2000" style="min-height:110px">'+esc(v.vii||'')+'</textarea></div>'+
-    '<div class="fg"><label for="pm-a">Adormiți</label><textarea id="pm-a" maxlength="2000" style="min-height:110px">'+esc(v.adormiti||'')+'</textarea></div>'+
-    '<button class="btn bp" style="width:100%" onclick="salveazaPomelnic(\''+oid+'\',\''+pid+'\')">Trimite pomelnicul</button>');
+    '<p style="font-size:.82rem;margin-bottom:10px">Alegeți pentru vii, pentru adormiți sau ambele. Scrieți <b>doar prenumele</b>, câte unul pe rând.</p>'+
+    bloc('v','Pentru vii',v.vii,!!v.vii)+bloc('a','Pentru adormiți',v.adormiti,!!v.adormiti)+
+    '<div class="fg"><label for="pm-m">Mesaj pentru preot (opțional)</label><input id="pm-m" maxlength="300" value="'+esc(v.mesaj||'')+'"></div>'+
+    '<button class="btn bp" style="width:100%" onclick="salveazaPomelnic(\''+oid+'\',\''+pid+'\')">Salvează pomelnicul</button>');
 };
 window.salveazaPomelnic=async function(oid,pid){
-  var v=document.getElementById('pm-v').value.trim(),a=document.getElementById('pm-a').value.trim();
-  if(!v&&!a){toast('Scrieți cel puțin un nume.','error');return;}
+  var g=function(k){return document.getElementById('pm-c'+k).checked?document.getElementById('pm-'+k).value.split('\n').map(function(x){return x.trim().replace(/\s+/g,' ');}).filter(Boolean):[];};
+  var v=g('v'),a=g('a');
+  if(!v.length&&!a.length){toast('Alegeți vii sau adormiți și scrieți cel puțin un nume.','error');return;}
+  var rau=v.concat(a).find(function(x){return!/^\p{L}+([ -]\p{L}+)?$/u.test(x);});
+  if(rau){toast('Doar prenume, câte unul pe rând: „'+rau+'”','error');return;}
   try{
-    await setDoc(doc(db,'pomelnice',oid+'_'+pid),{userId:CU.uid,orderId:oid,productId:pid,vii:v,adormiti:a,updatedAt:serverTimestamp()});
-    window.closeModal();toast('Pomelnicul a fost trimis.','success');
+    var ref=doc(db,'pomelnice',oid+'_'+pid),uid=CU.uid;
+    if(CU.email===ADMIN){var o=await getDoc(doc(db,'orders',oid));if(o.exists())uid=o.data().userId;}
+    await setDoc(ref,{userId:uid,orderId:oid,productId:pid,vii:v.join('\n'),adormiti:a.join('\n'),mesaj:document.getElementById('pm-m').value.trim(),updatedAt:serverTimestamp()});
+    window.closeModal();toast('Pomelnicul a fost salvat.','success');
+    if(CU.email===ADMIN&&document.getElementById('pom-adm'))aPom();
   }catch(e){toast('Eroare: '+e.message,'error');}
 };
 async function aPom(){
@@ -3903,17 +3935,20 @@ async function aPom(){
   var ord={};r[1].docs.forEach(function(d){ord[d.id]=d.data();});
   var l=r[0].docs.map(function(d){return d.data();}).filter(function(x){return ord[x.orderId]&&ord[x.orderId].status!=='cancelled';})
     .sort(function(a,b){return(b.updatedAt?.toMillis?.()||0)-(a.updatedAt?.toMillis?.()||0);});
+  window._pom=l.filter(function(x){return ord[x.orderId].status!=='pending';});
   var nume=function(t){return esc(t||'—').replace(/\n/g,'<br>');};
-  window._pomHtml=l.filter(function(x){return ord[x.orderId].status!=='pending';}).map(function(x){return'<div style="break-inside:avoid;border-bottom:1px solid #999;padding:10px 0"><b>'+esc(ord[x.orderId].userName)+'</b><p><u>Vii</u><br>'+nume(x.vii)+'</p><p><u>Adormiți</u><br>'+nume(x.adormiti)+'</p></div>';}).join('');
-  m.innerHTML='<h2 style="font-family:Cinzel,serif;color:var(--v);margin-bottom:14px">Pomelnice</h2>'+
-    '<p style="font-size:.8rem;margin-bottom:12px">După ce primiți plata, schimbați statusul comenzii din „pending”. Se tipăresc doar cele confirmate.</p>'+
-    '<button class="btn bp" onclick="tiparestePom()">Tipărește cele confirmate</button>'+
-    (l.length?l.map(function(x){var o=ord[x.orderId];return'<div class="ac2" style="margin-top:12px"><strong>'+esc(o.userName)+'</strong> · #'+esc(x.orderId.substring(0,8).toUpperCase())+' · <span class="badge '+(o.status==='pending'?'br':'bn')+'">'+(o.status==='pending'?'neconfirmată':'confirmată')+'</span><p style="margin-top:8px"><b>Vii:</b><br>'+nume(x.vii)+'</p><p style="margin-top:8px"><b>Adormiți:</b><br>'+nume(x.adormiti)+'</p></div>';}).join(''):'<p style="margin-top:12px">Niciun pomelnic.</p>');
+  m.innerHTML='<h2 id="pom-adm" style="font-family:Cinzel,serif;color:var(--v);margin-bottom:14px">Pomelnice</h2>'+
+    '<p style="font-size:.8rem;margin-bottom:12px">Se tipăresc doar comenzile confirmate (statusul schimbat din „pending”).</p>'+
+    '<button class="btn bp" onclick="tiparestePom(\'vii\')">Tipărește viii</button> <button class="btn bp" onclick="tiparestePom(\'adormiti\')">Tipărește adormiții</button>'+
+    (l.length?l.map(function(x){var o=ord[x.orderId];return'<div class="ac2" style="margin-top:12px"><strong>'+esc(o.userName)+'</strong> · #'+esc(x.orderId.substring(0,8).toUpperCase())+' · <span class="badge '+(o.status==='pending'?'br':'bn')+'">'+(o.status==='pending'?'neconfirmată':'confirmată')+'</span>'+(x.mesaj?'<p style="margin-top:8px">✉️ '+esc(x.mesaj)+'</p>':'')+'<p style="margin-top:8px"><b>Vii:</b><br>'+nume(x.vii)+'</p><p style="margin-top:8px"><b>Adormiți:</b><br>'+nume(x.adormiti)+'</p><button class="btn bs bsm" style="margin-top:8px" onclick="deschidePomelnic(\''+x.orderId+'\',\''+x.productId+'\')">Editează</button></div>';}).join(''):'<p style="margin-top:12px">Niciun pomelnic.</p>');
 }
-window.tiparestePom=function(){
-  if(!window._pomHtml){toast('Nu există pomelnice confirmate.','info');return;}
+window.tiparestePom=function(k){
+  var l=(window._pom||[]).filter(function(x){return x[k];});
+  if(!l.length){toast('Nu există pomelnice confirmate.','info');return;}
   var w=window.open('','_blank');if(!w){toast('Permiteți ferestrele pop-up.','error');return;}
-  w.document.write('<!DOCTYPE html><meta charset="utf-8"><title>Pomelnice</title><body style="font-family:serif;font-size:15pt">'+window._pomHtml);
+  var t=k==='vii'?'Pentru vii':'Pentru adormiți';
+  w.document.write('<!DOCTYPE html><meta charset="utf-8"><title>Pomelnice – '+t+'</title><style>@page{size:A4;margin:12mm}body{font-family:Georgia,serif;margin:0;display:grid;grid-template-columns:1fr 1fr;gap:8mm;align-items:start}section{border:3px double #6b1a2e;border-radius:4mm;padding:7mm;text-align:center;break-inside:avoid}.c{font-size:30pt;color:#6b1a2e}h1{font-size:18pt;letter-spacing:3px;margin:2mm 0 0;color:#6b1a2e}h2{font-size:12pt;font-style:italic;font-weight:400;border-bottom:1px solid #6b1a2e;padding-bottom:3mm}ol{list-style:none;padding:0;font-size:15pt;line-height:1.8}</style><body>'+
+    l.map(function(x){return'<section><div class="c">✝</div><h1>POMELNIC</h1><h2>'+t+'</h2><ol>'+x[k].split('\n').map(function(n){return'<li>'+esc(n)+'</li>';}).join('')+'</ol></section>';}).join(''));
   w.document.close();w.focus();w.print();
 };
 window.programare=function(tip){
@@ -4073,6 +4108,7 @@ async function aCats(){
         existing.map(function(c){
           return'<span style="display:inline-flex;align-items:center;gap:5px;background:rgba(107,26,46,.1);padding:4px 12px;border-radius:20px;font-size:.76rem;border:1px solid rgba(107,26,46,.15)">'+
             esc(c.name)+
+            '<button onclick="edCat(\''+c.id+'\',\''+jsq(c.name)+'\',\''+t+'\')" aria-label="Redenumește" style="background:none;border:none;cursor:pointer">✎</button>'+
             '<button onclick="delCat(\''+c.id+'\')" style="background:none;border:none;color:var(--r);cursor:pointer;font-size:.8rem;line-height:1;padding:0 2px">&#10005;</button>'+
           '</span>';
         }).join('')+
@@ -4092,6 +4128,13 @@ window.addCat=async function(t){if(!CU||CU.email!==ADMIN){toast('Acces interzis.
   if(!sn.empty){toast('Categoria există deja.','error');return;}
   await addDoc(collection(db,'categories'),{type:t,name:nm});
   toast('Categorie adăugată!','success');inp.value='';aCats();
+};
+window.edCat=async function(id,old,t){if(!CU||CU.email!==ADMIN){toast('Acces interzis.','error');return;}
+  var nm=(prompt('Nume nou pentru categorie:',old)||'').trim();if(!nm||nm===old)return;
+  try{await updateDoc(doc(db,'categories',id),{name:nm});
+    if(t!=='announcements'){var col=t==='audio'?'audio':'products';var q=await getDocs(query(collection(db,col),where('category','==',old)));for(var d of q.docs)await updateDoc(d.ref,{category:nm});}
+    toast('Categorie redenumită.','success');aCats();
+  }catch(e){toast('Eroare: '+e.message,'error');}
 };
 window.delCat=async function(id){if(!CU||CU.email!==ADMIN){toast('Acces interzis.','error');return;}if(!confirm('Ștergeți categoria? Produsele nu sunt afectate. IREVERSIBIL.'))return;await deleteDoc(doc(db,'categories',id));toast('Șters.','success');aCats();};
 
@@ -4573,6 +4616,7 @@ var _SC = {
 };
 
 var _FAST = {
+  dairy:    {dot:'#c9a227', bg:'rgba(201,162,39,.12)', label:'Dezlegare la ouă, lactate și pește 🧀'},
   fish:     {dot:'#2196F3', bg:'rgba(33,150,243,.12)', label:'Dezlegare pește 🐟'},
   strict:   {dot:'#9C27B0', bg:'rgba(156,39,176,.1)',  label:'Post strict ⚫'},
   none:     {dot:'#27ae60', bg:'rgba(39,174,96,.12)',   label:'Dezlegare deplină 🎉'},
